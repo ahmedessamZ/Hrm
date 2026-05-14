@@ -1,0 +1,16 @@
+{
+  "list_retrieved": "Attendance retrieved",
+  "retrieved": "Attendance retrieved",
+  "stats_retrieved": "Attendance stats retrieved",
+  "today_retrieved": "Today's attendance retrieved",
+  "duration_retrieved": "Duration retrieved",
+  "monthly_stats_retrieved": "Monthly stats retrieved",
+  "created": "Attendance created",
+  "updated": "Attendance updated",
+  "deleted": "Attendance deleted",
+  "checked_in": "Checked in successfully",
+  "checked_out": "Checked out successfully",
+  "not_found": "Attendance record not found",
+  "already_checked_in": "Already checked in today",
+  "no_active_session": "No active check-in to close"
+}

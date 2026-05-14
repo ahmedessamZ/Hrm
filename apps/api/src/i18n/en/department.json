@@ -1,0 +1,12 @@
+{
+  "list_retrieved": "Departments retrieved successfully",
+  "retrieved": "Department retrieved successfully",
+  "created": "Department created successfully",
+  "updated": "Department updated successfully",
+  "deleted": "Department deleted successfully",
+  "not_found": "Department not found",
+  "name_exists": "Department name already exists",
+  "circular_parent": "Cannot set a descendant as parent",
+  "has_employees": "Cannot delete: department has active employees",
+  "has_positions": "Cannot delete: department has active positions"
+}

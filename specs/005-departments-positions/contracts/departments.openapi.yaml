@@ -1,0 +1,346 @@
+openapi: 3.0.3
+info:
+  title: HRM — Departments Admin API
+  version: "1.0.0"
+  description: |
+    Admin endpoints for managing departments. All requests require a valid
+    admin JWT (httpOnly cookie `hrm_access_token` OR `Authorization: Bearer`).
+    All responses are wrapped by the global ResponseInterceptor.
+
+servers:
+  - url: /api/v1
+
+security:
+  - cookieAuth: []
+  - bearerAuth: []
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: hrm_access_token
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page: { type: integer, example: 1 }
+        limit: { type: integer, example: 15 }
+        total: { type: integer, example: 42 }
+        totalPages: { type: integer, example: 3 }
+
+    DepartmentParentRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+
+    DepartmentChildRef:
+      type: object
+      required: [id, name, employees_count, positions_count]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        employees_count: { type: integer }
+        positions_count: { type: integer }
+
+    DepartmentListItem:
+      type: object
+      required: [id, name, description, parent, employees_count, positions_count, is_active, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        parent:
+          oneOf:
+            - $ref: "#/components/schemas/DepartmentParentRef"
+            - type: "null"
+        employees_count: { type: integer }
+        positions_count: { type: integer }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    DepartmentResource:
+      allOf:
+        - $ref: "#/components/schemas/DepartmentListItem"
+        - type: object
+          properties:
+            children:
+              type: array
+              items: { $ref: "#/components/schemas/DepartmentChildRef" }
+
+    CreateDepartmentDto:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255, example: "Engineering" }
+        description: { type: string, maxLength: 500, nullable: true }
+        parent_id: { type: string, format: uuid, nullable: true }
+        is_active: { type: boolean, default: true }
+
+    UpdateDepartmentDto:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        description: { type: string, maxLength: 500, nullable: true }
+        parent_id: { type: string, format: uuid, nullable: true }
+        is_active: { type: boolean }
+
+    ApiEnvelopeDepartment:
+      type: object
+      required: [status, message, data]
+      properties:
+        status: { type: boolean, example: true }
+        message: { type: string }
+        data: { $ref: "#/components/schemas/DepartmentResource" }
+
+    ApiEnvelopeDepartmentList:
+      type: object
+      required: [status, message, data, meta]
+      properties:
+        status: { type: boolean, example: true }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/DepartmentListItem" }
+        meta: { $ref: "#/components/schemas/PaginationMeta" }
+
+    ApiError422:
+      type: object
+      required: [status, message, errors]
+      properties:
+        status: { type: boolean, example: false }
+        message: { type: string, example: "Validation failed" }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+    ApiError409DeleteBlocked:
+      type: object
+      required: [status, message, errors]
+      properties:
+        status: { type: boolean, example: false }
+        message: { type: string, example: "Cannot delete department with assigned employees" }
+        errors:
+          type: object
+          properties:
+            employees_count: { type: integer, example: 15 }
+            children_count: { type: integer, example: 0 }
+            positions_count: { type: integer, example: 2 }
+
+    ApiErrorGeneric:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, example: false }
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties: true
+
+paths:
+  /admin/departments:
+    get:
+      summary: List departments
+      x-required-permission: departments.view
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: parent_id
+          description: UUID or literal string `null` for root-only
+          schema: { type: string }
+        - in: query
+          name: include_children
+          schema: { type: boolean, default: false }
+        - in: query
+          name: is_active
+          description: Omit for active only; `false` for inactive; `all` for both
+          schema:
+            oneOf:
+              - type: boolean
+              - type: string
+                enum: [all]
+        - in: query
+          name: sort_by
+          schema: { type: string, enum: [name, created_at], default: created_at }
+        - in: query
+          name: sort_order
+          schema: { type: string, enum: [asc, desc], default: desc }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: per_page
+          schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
+      responses:
+        "200":
+          description: Paginated list of departments
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiEnvelopeDepartmentList" }
+        "401": { description: Unauthenticated, content: { application/json: { schema: { $ref: "#/components/schemas/ApiErrorGeneric" }}}}
+        "403": { description: Forbidden — missing permission, content: { application/json: { schema: { $ref: "#/components/schemas/ApiErrorGeneric" }}}}
+        "422": { description: Invalid query params, content: { application/json: { schema: { $ref: "#/components/schemas/ApiError422" }}}}
+
+    post:
+      summary: Create department
+      x-required-permission: departments.create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateDepartmentDto" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiEnvelopeDepartment" }
+        "401": { description: Unauthenticated }
+        "403": { description: Forbidden }
+        "409":
+          description: Duplicate name
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiErrorGeneric" }
+        "422":
+          description: Validation failed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError422" }
+
+  /admin/departments/{id}:
+    get:
+      summary: Get department detail
+      x-required-permission: departments.view
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Department resource
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiEnvelopeDepartment" }
+        "401": { description: Unauthenticated }
+        "403": { description: Forbidden }
+        "404": { description: Department not found, content: { application/json: { schema: { $ref: "#/components/schemas/ApiErrorGeneric" }}}}
+
+    put:
+      summary: Update department
+      x-required-permission: departments.update
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateDepartmentDto" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiEnvelopeDepartment" }
+        "401": { description: Unauthenticated }
+        "403": { description: Forbidden }
+        "404": { description: Not found }
+        "409":
+          description: Duplicate name OR circular parent reference
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiErrorGeneric" }
+        "422":
+          description: Validation failed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError422" }
+
+    delete:
+      summary: Soft-delete department
+      x-required-permission: departments.delete
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Soft-deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: boolean, example: true }
+                  message: { type: string, example: "Department deleted successfully" }
+                  data: { type: "null" }
+        "401": { description: Unauthenticated }
+        "403": { description: Forbidden }
+        "404": { description: Not found }
+        "409":
+          description: Blocked — references exist
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError409DeleteBlocked" }
+
+  /admin/departments/{id}/positions:
+    get:
+      summary: List positions within a department
+      x-required-permission: positions.view
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: is_active
+          schema:
+            oneOf:
+              - type: boolean
+              - type: string
+                enum: [all]
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: per_page
+          schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
+      responses:
+        "200":
+          description: Paginated positions under the department
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: boolean, example: true }
+                  message: { type: string }
+                  data:
+                    type: array
+                    items:
+                      $ref: "./positions.openapi.yaml#/components/schemas/PositionResource"
+                  meta: { $ref: "#/components/schemas/PaginationMeta" }
+        "401": { description: Unauthenticated }
+        "403": { description: Forbidden }
+        "404": { description: Department not found }

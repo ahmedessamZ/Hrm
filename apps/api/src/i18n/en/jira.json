@@ -1,0 +1,9 @@
+{
+  "connection_successful": "Connection successful",
+  "tasks_retrieved": "Tasks retrieved",
+  "task_retrieved": "Task retrieved",
+  "status_updated": "Status updated",
+  "not_assigned": "You can only transition issues assigned to you",
+  "transition_not_allowed": "Transition not allowed from current status",
+  "not_found": "Jira issue not found or not accessible"
+}

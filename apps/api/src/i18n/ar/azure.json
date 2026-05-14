@@ -1,0 +1,59 @@
+{
+  "settings_saved": "تم حفظ إعدادات Azure AD بنجاح",
+  "settings_retrieved": "تم استرداد إعدادات Azure AD",
+  "test_connection_success": "متصل — المستأجر: {tenantName}",
+  "test_connection_auth_failed": "فشل مصادقة Microsoft — تحقق من معرف العميل والسر",
+  "test_connection_scope_error": "فشل الاتصال — أذونات Graph المطلوبة غير متوفرة أو يلزم موافقة المسؤول",
+  "test_connection_network_error": "لا يمكن الوصول إلى خوادم Microsoft — تحقق من اتصال الشبكة",
+  "test_connection_throttled": "واجهة برمجة تطبيقات Microsoft مقيدة مؤقتاً — يرجى إعادة المحاولة بعد لحظات",
+  "settings_not_configured": "لم يتم تهيئة تكامل Azure AD — قم بتعيين معرف المستأجر وبيانات اعتماد العميل في الإعدادات",
+  "auth_failed_retest": "فشل مصادقة Microsoft — يرجى إعادة اختبار الاتصال في الإعدادات",
+
+  "sso_redirect": "جارٍ التوجيه إلى تسجيل الدخول بـ Microsoft",
+  "sso_login_success": "تم تسجيل الدخول بـ Microsoft بنجاح",
+  "account_not_provisioned": "حساب Microsoft الخاص بك غير مرتبط بحساب في نظام الموارد البشرية. تواصل مع مسؤول الموارد البشرية.",
+  "account_disabled": "تم تعطيل حساب Microsoft الخاص بك. تواصل مع مسؤول تقنية المعلومات.",
+  "sso_callback_failed": "فشل تسجيل الدخول بـ Microsoft. يرجى المحاولة مجدداً أو استخدام كلمة المرور.",
+  "sso_required_grace_period_expired": "لم يعد تسجيل الدخول بكلمة المرور مقبولاً. يرجى تسجيل الدخول بـ Microsoft.",
+  "grace_period_active_days_remaining": "متبقي {days} يوم/أيام قبل إلزامية تسجيل الدخول بـ Microsoft",
+  "grace_period_ended": "انتهت فترة السماح في {date} — أصبح تسجيل الدخول بـ Microsoft إلزامياً للحسابات المرتبطة",
+
+  "user_not_found": "لم يتم العثور على مستخدم Azure",
+  "user_mapping_not_found": "لا يوجد حساب Azure مرتبط بهذا السجل في نظام الموارد البشرية",
+  "employee_already_mapped": "هذا الموظف مرتبط بالفعل بحساب Azure",
+  "user_already_deactivated": "مستخدم Azure هذا معطل بالفعل",
+  "replacement_manager_required": "يجب اختيار مدير بديل عند إعادة تعيين المرؤوسين المباشرين",
+  "forwarding_mailbox_required": "يجب اختيار صندوق بريد مشترك واحد على الأقل عند تفعيل إعادة توجيه البريد",
+  "replacement_is_direct_report": "المدير البديل المختار هو أحد المرؤوسين المباشرين للمستخدم المراد تعطيله",
+  "replacement_manager_disabled": "المدير البديل المختار معطل في Azure AD — اختر مستخدماً نشطاً",
+  "manager_cycle_detected": "هذا التعيين سيؤدي إلى تسلسل إداري دائري",
+  "manager_self_reference": "لا يمكن للمستخدم أن يكون مديراً لنفسه",
+  "manager_disabled": "المدير المختار معطل في Azure AD — اختر مستخدماً نشطاً",
+  "no_seats_available": "لا تتوفر مقاعد للترخيص المحدد — قم بشراء تراخيص إضافية أو اختر خطة مختلفة",
+
+  "user_provisioned": "تم إنشاء حساب Azure بنجاح",
+  "provision_failed": "فشل إنشاء حساب Azure",
+  "users_retrieved": "تم استرداد مستخدمي Azure",
+  "user_retrieved": "تم استرداد مستخدم Azure",
+
+  "deactivation_started": "بدأ سير عمل إلغاء التأهيل",
+  "deactivation_completed": "تم تعطيل المستخدم بنجاح",
+  "deactivation_partial": "اكتمل تعطيل المستخدم مع إخفاق بعض الخطوات",
+  "hrm_termination_failed_retry": "تم تعطيل حساب Azure لكن تعذّر تحديث سجل الموظف في نظام الموارد البشرية",
+
+  "licenses_updated": "تم تحديث التراخيص بنجاح",
+  "manager_updated": "تم تحديث المدير بنجاح",
+  "manager_removed": "تم إزالة المدير بنجاح",
+
+  "audit_logs_retrieved": "تم استرداد سجلات التدقيق",
+
+  "deactivation_step_forward_email": "إعادة توجيه البريد الإلكتروني",
+  "deactivation_step_reassign_reports": "إعادة تعيين المرؤوسين المباشرين",
+  "deactivation_step_remove_licenses": "إزالة التراخيص",
+  "deactivation_step_disable_account": "تعطيل حساب Azure",
+  "deactivation_step_terminate_hrm": "إنهاء عقد الموظف في نظام الموارد البشرية",
+
+  "retry_hrm_termination": "إعادة محاولة إنهاء العقد",
+  "hrm_termination_retried": "تم تحديث حالة الموظف إلى منتهي العقد",
+  "done": "تم"
+}

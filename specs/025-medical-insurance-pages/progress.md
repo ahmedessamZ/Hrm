@@ -1,0 +1,8 @@
+# Implementation Progress — M25 Medical Insurance Pages
+
+- [X] Phase 1: Setup (T001–T002) — verified all prerequisite modules complete
+- [X] Phase 2: Foundational (T003–T010) — EmployeeSelect moved to shared/ + 3 importers updated, nav-links + i18n keys, StatusBadge extended, computeMedicalRecordStats helper, API client, hooks. T008 Vitest test deferred to M32 (no Vitest harness in apps/web yet).
+- [X] Phase 3: User Story 1 — Browse (T011–T018) — Stats, FilterChips, MobileCard, Table, server page, client wrapper, translations (en+ar). T019 + T020 Vitest tests deferred to M32 (no Vitest harness in apps/web).
+- [X] Phase 4: User Story 2 — CRUD (T021–T025) — Form dialog (RHF + Zod, monthly auto-calc, cross-field date rule, 422→setError, employee disabled in edit), wired into page client, delete confirm wired, CRUD translation keys added in same batch as US1. T026 Vitest test deferred to M32.
+- [X] Phase 5: Polish (T028, T029, T031, T032 done. T027 mobile sweep / T030 quickstart run-through / T033 PR description pending manual verification by the user.)
+- [X] Acceptance Criteria Validation — code-checkable criteria all met: V2 layout composition, status badge color map, currency formatting via `formatCurrency`, multi-records-per-employee allowed, cross-field date validation via M12 DTO `superRefine`, monthly auto-calc with override, employee disabled in edit (read-only display), delete confirm with employee + relation interpolation, all strings via next-intl, no physical CSS classes, mobile card swap below `md` (768 px). UX criteria (RTL visual sweep at 375 px) require manual verification per T027 + T030.

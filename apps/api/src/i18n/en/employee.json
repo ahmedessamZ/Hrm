@@ -1,0 +1,11 @@
+{
+  "list_retrieved": "Employees retrieved",
+  "retrieved": "Employee retrieved",
+  "created": "Employee created",
+  "updated": "Employee updated",
+  "deleted": "Employee deleted",
+  "not_found": "Employee not found",
+  "email_exists": "Email already exists",
+  "import_complete": "Import complete",
+  "manager_not_found": "Reporting manager not found"
+}

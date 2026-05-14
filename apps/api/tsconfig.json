@@ -1,0 +1,9 @@
+{
+  "extends": "@hrm/config/tsconfig/nestjs",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "isolatedModules": true
+  },
+  "include": ["src/**/*", "test/**/*"],
+  "exclude": ["node_modules", "dist"]
+}

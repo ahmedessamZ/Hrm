@@ -1,0 +1,190 @@
+openapi: 3.0.3
+info:
+  title: M16 — Employee QR Check-In Endpoint
+  version: "1.0.0"
+  description: |
+    Single endpoint for employees to scan a QR code and check in. The route
+    requires the `JwtAuthGuard` (global APP_GUARD) + `EmployeeGuard` stack and
+    is rate-limited at 5 requests per minute per IP via the existing
+    `ThrottlerGuard` (Clarification Q2, 2026-04-27 — see research.md §R4 for
+    the per-IP-vs-per-employee follow-up).
+
+    On success, the QR row is read but **not modified** — the actual attendance
+    record is created by `AttendanceService.checkIn` from M06 (delegation).
+
+servers:
+  - url: /api/v1
+
+components:
+  securitySchemes:
+    CookieAuth:
+      type: apiKey
+      in: cookie
+      name: hrm_access_token
+    BearerAuth:
+      type: http
+      scheme: bearer
+
+  schemas:
+    QrCheckInBody:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          maxLength: 64
+          description: The QR code string scanned by the employee. Lookup is exact.
+
+    QrCheckInData:
+      type: object
+      required: [attendance_id, check_in_time, late_minutes, is_late]
+      properties:
+        attendance_id: { type: string, format: uuid }
+        check_in_time:
+          type: string
+          pattern: '^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$'
+          description: 'HH:mm:ss in deployment timezone'
+        late_minutes: { type: integer, minimum: 0 }
+        is_late: { type: boolean, description: 'Derived: late_minutes > 0' }
+
+    SuccessEnvelope:
+      type: object
+      required: [status, message, data]
+      properties:
+        status: { type: boolean, enum: [true] }
+        message: { type: string }
+        data: {}
+
+    ErrorEnvelope:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, enum: [false] }
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: Authenticated but not an employee
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: { status: false, message: "Employee access required" }
+    AlreadyCheckedIn:
+      description: Employee already has an attendance row for today (M06 BadRequestException)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: { status: false, message: "Already checked in today" }
+    NoWorkPlan:
+      description: Employee has no work plan assigned (M06 BadRequestException)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: { status: false, message: "No work plan assigned" }
+    NotFound:
+      description: QR code does not exist
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: { status: false, message: "QR code not found" }
+    GoneDeactivated:
+      description: QR code has been deactivated (Clarification Q3, terminal state)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: { status: false, message: "QR code has been deactivated" }
+    GoneExpired:
+      description: QR code has passed expires_at
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: { status: false, message: "QR code has expired" }
+    ValidationError:
+      description: Validation failed (Zod)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example:
+            status: false
+            message: "Validation failed"
+            errors: { code: ["Required"] }
+    Throttled:
+      description: Rate limit exceeded (5/min per IP)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+          example: { status: false, message: "ThrottlerException: Too Many Requests" }
+
+security:
+  - CookieAuth: []
+  - BearerAuth: []
+
+paths:
+  /employee/attendance/qr-check-in:
+    post:
+      summary: Scan a QR code to check in (delegates to M06 AttendanceService)
+      tags: [employee-attendance]
+      x-throttle:
+        limit: 5
+        ttl_seconds: 60
+        scope: per-ip
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QrCheckInBody' }
+            example: { code: "a1b2c3d4e5f67890abcdef1234567890" }
+      responses:
+        '201':
+          description: Check-in created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/QrCheckInData' }
+              example:
+                status: true
+                message: "Checked in successfully via QR code"
+                data:
+                  attendance_id: "770e8400-e29b-41d4-a716-446655440002"
+                  check_in_time: "09:12:00"
+                  late_minutes: 12
+                  is_late: true
+        '400':
+          description: Already checked in today, OR no work plan assigned (M06)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+              examples:
+                alreadyCheckedIn:
+                  $ref: '#/components/responses/AlreadyCheckedIn/content/application~1json/example'
+                noWorkPlan:
+                  $ref: '#/components/responses/NoWorkPlan/content/application~1json/example'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410':
+          description: QR code is no longer usable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+              examples:
+                deactivated:
+                  $ref: '#/components/responses/GoneDeactivated/content/application~1json/example'
+                expired:
+                  $ref: '#/components/responses/GoneExpired/content/application~1json/example'
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/Throttled' }

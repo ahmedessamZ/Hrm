@@ -1,0 +1,13 @@
+{
+  "list_retrieved": "Notifications retrieved",
+  "retrieved": "Notification retrieved",
+  "sent": "Notification sent",
+  "unread_count_retrieved": "Unread count retrieved",
+  "all_marked_read": "All notifications marked as read",
+  "marked_read": "Notification marked as read",
+  "not_found": "Notification not found",
+  "no_target_employees": "No active employees found for the selected target",
+  "device_token_registered": "Device token registered",
+  "device_token_removed": "Device token removed",
+  "device_token_not_found": "Device token not found for this platform"
+}

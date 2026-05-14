@@ -1,0 +1,108 @@
+openapi: 3.1.0
+info:
+  title: M04 — Admin Employee Requests (Leave / Attendance)
+  version: 1.0.0
+  description: |
+    Returns paginated leave/attendance requests submitted by a given employee.
+    **Implementation note**: In M04 this endpoint returns an empty paginated response; the full
+    implementation is owned by M07 (Leave). The endpoint is stubbed to unblock frontend integration.
+
+servers:
+  - url: /api/v1
+
+paths:
+  /admin/employees/{id}/requests:
+    get:
+      operationId: getEmployeeRequests
+      summary: Employee leave/attendance request history (paginated)
+      tags: [Admin · Employees]
+      security: [{ bearerAuth: [], cookieAuth: [] }]
+      x-permissions: [leave.view]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, approved, rejected, cancelled]
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [vacation, attendance]
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: per_page
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
+      responses:
+        '200':
+          description: |
+            Paginated requests. Until M07 is complete, `data` is an empty array and `meta.total` is 0.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/EmployeeRequest' }
+                      meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Employee not found
+          content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    cookieAuth: { type: apiKey, in: cookie, name: hrm_access_token }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid credentials
+      content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+    Forbidden:
+      description: Lacks leave.view permission
+      content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+
+  schemas:
+    ApiEnvelope:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, enum: [true] }
+        message: { type: string }
+
+    ApiError:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, enum: [false] }
+        message: { type: string }
+
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+
+    # Placeholder — M07 will define the authoritative shape.
+    EmployeeRequest:
+      type: object
+      description: Shape defined by M07 Leave. M04 never returns these records.
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [vacation, attendance] }
+        status: { type: string, enum: [pending, approved, rejected, cancelled] }
+        submitted_at: { type: string, format: date-time }

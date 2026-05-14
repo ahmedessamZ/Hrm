@@ -1,0 +1,21 @@
+{
+  "folders_retrieved": "تم استرجاع المجلدات",
+  "folder_retrieved": "تم استرجاع المجلد",
+  "folder_created": "تم إنشاء المجلد",
+  "folder_updated": "تم تحديث المجلد",
+  "folder_deleted": "تم حذف المجلد",
+  "folder_not_found": "المجلد غير موجود",
+  "folder_name_exists": "يوجد مجلد بهذا الاسم في هذا الموقع",
+  "folder_not_empty": "المجلد غير فارغ",
+  "folder_cycle": "لا يمكن نقل المجلد إلى أحد مجلداته الفرعية",
+  "list_retrieved": "تم استرجاع المستندات",
+  "retrieved": "تم استرجاع المستند",
+  "uploaded": "تم رفع المستند",
+  "updated": "تم تحديث المستند",
+  "deleted": "تم حذف المستند",
+  "restored": "تمت استعادة المستند",
+  "not_found": "المستند غير موجود",
+  "file_required": "الملف مطلوب",
+  "unsupported_file_type": "نوع الملف غير مدعوم",
+  "file_too_large": "الملف كبير جدًا"
+}

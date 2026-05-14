@@ -1,0 +1,18 @@
+{
+  "list_retrieved": "Assets retrieved",
+  "retrieved": "Asset retrieved",
+  "created": "Asset created",
+  "updated": "Asset updated",
+  "deleted": "Asset deleted",
+  "assigned": "Asset assigned",
+  "returned": "Asset returned",
+  "employee_list_retrieved": "Assigned assets retrieved",
+  "not_found": "Asset not found",
+  "duplicate_serial": "Duplicate serial number",
+  "serial_exists": "Serial number already exists",
+  "cannot_set_assigned": "status=assigned cannot be set directly; use /assign endpoint",
+  "cannot_assign_status": "Cannot assign asset in status={{status}}",
+  "not_currently_assigned": "Asset is not currently assigned",
+  "cannot_delete_assigned": "Cannot delete an assigned asset; return first",
+  "invalid_transition": "Cannot transition asset from {{from}} to {{to}}"
+}

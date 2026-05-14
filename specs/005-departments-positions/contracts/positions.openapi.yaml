@@ -1,0 +1,264 @@
+openapi: 3.0.3
+info:
+  title: HRM — Positions Admin API
+  version: "1.0.0"
+
+servers:
+  - url: /api/v1
+
+security:
+  - cookieAuth: []
+  - bearerAuth: []
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: hrm_access_token
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+
+    PositionDepartmentRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+
+    PositionResource:
+      type: object
+      required: [id, name, description, department, employees_count, is_active, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string, nullable: true }
+        department: { $ref: "#/components/schemas/PositionDepartmentRef" }
+        employees_count: { type: integer }
+        is_active: { type: boolean }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreatePositionDto:
+      type: object
+      required: [name, department_id]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        department_id: { type: string, format: uuid }
+        description: { type: string, maxLength: 500, nullable: true }
+        is_active: { type: boolean, default: true }
+
+    UpdatePositionDto:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 255 }
+        department_id: { type: string, format: uuid }
+        description: { type: string, maxLength: 500, nullable: true }
+        is_active: { type: boolean }
+
+    ApiEnvelopePosition:
+      type: object
+      required: [status, message, data]
+      properties:
+        status: { type: boolean, example: true }
+        message: { type: string }
+        data: { $ref: "#/components/schemas/PositionResource" }
+
+    ApiEnvelopePositionList:
+      type: object
+      required: [status, message, data, meta]
+      properties:
+        status: { type: boolean, example: true }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/PositionResource" }
+        meta: { $ref: "#/components/schemas/PaginationMeta" }
+
+    ApiError422:
+      type: object
+      required: [status, message, errors]
+      properties:
+        status: { type: boolean, example: false }
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+    ApiError409DeleteBlocked:
+      type: object
+      required: [status, message, errors]
+      properties:
+        status: { type: boolean, example: false }
+        message: { type: string, example: "Cannot delete position with assigned employees" }
+        errors:
+          type: object
+          properties:
+            employees_count: { type: integer, example: 4 }
+
+    ApiErrorGeneric:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, example: false }
+        message: { type: string }
+
+paths:
+  /admin/positions:
+    get:
+      summary: List positions
+      x-required-permission: positions.view
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: department_id
+          schema: { type: string, format: uuid }
+        - in: query
+          name: is_active
+          schema:
+            oneOf:
+              - type: boolean
+              - type: string
+                enum: [all]
+        - in: query
+          name: sort_by
+          schema: { type: string, enum: [name, created_at], default: created_at }
+        - in: query
+          name: sort_order
+          schema: { type: string, enum: [asc, desc], default: desc }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: per_page
+          schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
+      responses:
+        "200":
+          description: Paginated list of positions
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiEnvelopePositionList" }
+        "401": { description: Unauthenticated }
+        "403": { description: Forbidden }
+        "422":
+          description: Invalid query params
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError422" }
+
+    post:
+      summary: Create position
+      x-required-permission: positions.create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreatePositionDto" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiEnvelopePosition" }
+        "401": { description: Unauthenticated }
+        "403": { description: Forbidden }
+        "409":
+          description: Duplicate name within the same department, or inactive/missing department
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiErrorGeneric" }
+        "422":
+          description: Validation failed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError422" }
+
+  /admin/positions/{id}:
+    get:
+      summary: Get position detail
+      x-required-permission: positions.view
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Position resource
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiEnvelopePosition" }
+        "404": { description: Position not found }
+
+    put:
+      summary: Update position
+      x-required-permission: positions.update
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdatePositionDto" }
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiEnvelopePosition" }
+        "404": { description: Not found }
+        "409":
+          description: Duplicate name within department
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiErrorGeneric" }
+        "422":
+          description: Validation failed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError422" }
+
+    delete:
+      summary: Soft-delete position
+      x-required-permission: positions.delete
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Soft-deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: boolean, example: true }
+                  message: { type: string, example: "Position deleted successfully" }
+                  data: { type: "null" }
+        "404": { description: Not found }
+        "409":
+          description: Blocked — employees assigned
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApiError409DeleteBlocked" }

@@ -1,0 +1,7 @@
+{
+  "retrieved": "Settings retrieved",
+  "updated": "Settings updated",
+  "logo_uploaded": "Logo uploaded successfully",
+  "public_retrieved": "Public settings retrieved",
+  "jira_not_configured": "Jira not configured. Provide credentials or save settings first."
+}

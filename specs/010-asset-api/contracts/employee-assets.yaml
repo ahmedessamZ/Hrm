@@ -1,0 +1,84 @@
+openapi: 3.0.3
+info:
+  title: M10 — Asset API (Employee portal)
+  version: 1.0.0
+  description: |
+    Read-only endpoint for employees to view their own currently-assigned assets.
+    Requires a valid JWT AND `user.type === 'employee'` (global JwtAuthGuard +
+    route-level EmployeeGuard). Scoped to `req.user.id`; an employee cannot see
+    another employee's assets. Soft-deleted assets (`is_active = false`) are excluded.
+
+servers:
+  - url: /api/v1/employee
+
+tags:
+  - name: Assets
+
+paths:
+  /assets:
+    get:
+      tags: [Assets]
+      summary: List my currently-assigned assets
+      parameters:
+        - { name: page,  in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 15 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message, data, meta]
+                properties:
+                  status:  { type: boolean, enum: [true] }
+                  message: { type: string }
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/EmployeeAssetResource' }
+                  meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '401':
+          description: Missing or invalid JWT
+          content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+        '403':
+          description: JWT valid but not an employee
+          content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+
+components:
+  schemas:
+
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page:       { type: integer }
+        limit:      { type: integer }
+        total:      { type: integer }
+        totalPages: { type: integer }
+
+    EmployeeAssetResource:
+      description: |
+        Intentionally slimmer than AdminAssetResource. Omits `purchase_cost`, `status`,
+        `is_active`, `assigned_to`, `created_at`, `updated_at`, `asset_id`, `warranty_*`.
+      type: object
+      required: [id, name, serial_number, category, condition, assigned_at]
+      properties:
+        id:            { type: string, format: uuid }
+        name:          { type: string }
+        description:   { type: string, nullable: true }
+        serial_number: { type: string }
+        category:      { type: string }
+        condition:     { type: string, enum: [excellent, good, fair, poor] }
+        assigned_at:   { type: string, format: date-time }
+
+    ErrorEnvelope:
+      type: object
+      required: [status, message]
+      properties:
+        status:  { type: boolean, enum: [false] }
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }

@@ -1,0 +1,9 @@
+{
+  "list_retrieved": "Medical records retrieved",
+  "retrieved": "Medical record retrieved",
+  "created": "Medical record created",
+  "updated": "Medical record updated",
+  "deleted": "Medical record deleted",
+  "not_found": "Medical record not found",
+  "employee_not_found": "Employee not found"
+}

@@ -1,0 +1,11 @@
+{
+  "list_retrieved": "Work plans retrieved",
+  "retrieved": "Work plan retrieved",
+  "created": "Work plan created",
+  "updated": "Work plan updated",
+  "deleted": "Work plan deleted",
+  "assigned": "Work plan assigned",
+  "not_found": "Work plan not found",
+  "has_assignments": "Cannot delete: work plan is assigned to employees",
+  "invalid_assignment_start": "Cannot assign a work plan that starts before an existing assignment for the same employee"
+}

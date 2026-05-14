@@ -1,0 +1,21 @@
+{
+  "folders_retrieved": "Folders retrieved successfully",
+  "folder_retrieved": "Folder retrieved successfully",
+  "folder_created": "Folder created successfully",
+  "folder_updated": "Folder updated successfully",
+  "folder_deleted": "Folder deleted successfully",
+  "folder_not_found": "Folder not found",
+  "folder_name_exists": "A folder with this name already exists in this location",
+  "folder_not_empty": "Folder is not empty",
+  "folder_cycle": "Cannot move a folder under one of its descendants",
+  "list_retrieved": "Documents retrieved successfully",
+  "retrieved": "Document retrieved successfully",
+  "uploaded": "Document uploaded successfully",
+  "updated": "Document updated successfully",
+  "deleted": "Document deleted successfully",
+  "restored": "Document restored successfully",
+  "not_found": "Document not found",
+  "file_required": "File is required",
+  "unsupported_file_type": "Unsupported file type",
+  "file_too_large": "File is too large"
+}

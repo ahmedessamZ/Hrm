@@ -1,0 +1,523 @@
+openapi: 3.1.0
+info:
+  title: HRM M06 — Attendance API
+  version: 0.1.0
+  description: |
+    Attendance endpoints split into admin (HR) and employee (self-service) paths.
+    All endpoints require JWT via httpOnly cookie `hrm_access_token` or
+    `Authorization: Bearer <token>`. Admin endpoints additionally require
+    the listed RBAC permission; employee endpoints only require
+    `EmployeeGuard` (JwtAuthGuard runs globally).
+
+    All date/time values are interpreted in the deployment's configured
+    timezone (`TZ` env var).
+
+servers:
+  - url: /api/v1
+
+tags:
+  - name: Admin — Attendance
+  - name: Employee — Attendance
+
+paths:
+  /admin/attendance:
+    get:
+      tags: [Admin — Attendance]
+      summary: List attendance records (paginated, filterable)
+      operationId: adminListAttendance
+      security: [{ cookieAuth: [] }]
+      x-required-permission: attendance.view
+      parameters:
+        - $ref: '#/components/parameters/EmployeeIdQuery'
+        - $ref: '#/components/parameters/DepartmentIdQuery'
+        - $ref: '#/components/parameters/DateFromQuery'
+        - $ref: '#/components/parameters/DateToQuery'
+        - name: is_late
+          in: query
+          schema: { type: boolean }
+          description: When true, only records with late_minutes > 0
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: sort_by
+          in: query
+          schema: { type: string, enum: [date, created_at], default: date }
+        - name: sort_order
+          in: query
+          schema: { type: string, enum: [asc, desc], default: desc }
+      responses:
+        '200':
+          description: Paginated attendance list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiPaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+    post:
+      tags: [Admin — Attendance]
+      summary: Create a manual attendance record (retroactive or correction)
+      operationId: adminCreateAttendance
+      security: [{ cookieAuth: [] }]
+      x-required-permission: attendance.create
+      x-writes-audit: action=create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateAttendanceBody' }
+      responses:
+        '201':
+          description: Created; writes one attendance_audits row
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AttendanceResource' }
+        '409':
+          description: An attendance record already exists for (employee_id, date)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/attendance/stats:
+    get:
+      tags: [Admin — Attendance]
+      summary: Today's attendance summary (headcount, absent, average, late)
+      operationId: adminAttendanceStats
+      security: [{ cookieAuth: [] }]
+      x-required-permission: attendance.view-reports
+      responses:
+        '200':
+          description: Summary for "today" in deployment TZ
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AdminAttendanceStatsResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/attendance/{id}:
+    parameters:
+      - $ref: '#/components/parameters/AttendanceIdPath'
+    put:
+      tags: [Admin — Attendance]
+      summary: Edit an attendance record (writes audit)
+      operationId: adminUpdateAttendance
+      security: [{ cookieAuth: [] }]
+      x-required-permission: attendance.update
+      x-writes-audit: action=update
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateAttendanceBody' }
+      responses:
+        '200':
+          description: Updated; writes one attendance_audits row
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AttendanceResource' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [Admin — Attendance]
+      summary: Hard-delete an attendance record (writes audit)
+      operationId: adminDeleteAttendance
+      security: [{ cookieAuth: [] }]
+      x-required-permission: attendance.delete
+      x-writes-audit: action=delete
+      responses:
+        '200':
+          description: Deleted; writes one attendance_audits row
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, format: uuid }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /employee/attendance:
+    get:
+      tags: [Employee — Attendance]
+      summary: My attendance history (paginated, filterable by month)
+      operationId: employeeListAttendance
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: month
+          in: query
+          schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+          description: YYYY-MM; default is current month in deployment TZ
+        - $ref: '#/components/parameters/Page'
+        - name: per_page
+          in: query
+          schema: { type: integer, default: 31, minimum: 1, maximum: 31 }
+      responses:
+        '200':
+          description: Paginated attendance list filtered to the authenticated employee
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiPaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/AttendanceResource' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /employee/attendance/today:
+    get:
+      tags: [Employee — Attendance]
+      summary: Today's check-in status
+      operationId: employeeAttendanceToday
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AttendanceTodayResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /employee/attendance/duration:
+    get:
+      tags: [Employee — Attendance]
+      summary: Live working duration (polled every ~60s by frontend)
+      operationId: employeeAttendanceDuration
+      security: [{ cookieAuth: [] }]
+      x-throttle: '{ limit: 120, ttl: 60000 }'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/AttendanceDurationResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429':
+          description: Throttled (120 req/min)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+
+  /employee/attendance/check-in:
+    post:
+      tags: [Employee — Attendance]
+      summary: Clock in for the day
+      operationId: employeeCheckIn
+      security: [{ cookieAuth: [] }]
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CheckInResponse' }
+        '400':
+          description: Already checked in today, or no work plan assigned and no default exists
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /employee/attendance/check-out:
+    post:
+      tags: [Employee — Attendance]
+      summary: Clock out
+      operationId: employeeCheckOut
+      security: [{ cookieAuth: [] }]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/CheckOutResponse' }
+        '400':
+          description: Not checked in today (no open record for date=today)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /employee/attendance/stats:
+    get:
+      tags: [Employee — Attendance]
+      summary: Monthly attendance statistics
+      operationId: employeeMonthlyStats
+      security: [{ cookieAuth: [] }]
+      parameters:
+        - name: month
+          in: query
+          schema: { type: string, pattern: '^\d{4}-(0[1-9]|1[0-2])$' }
+          description: YYYY-MM; default is current month in deployment TZ
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/EmployeeMonthlyStatsResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: hrm_access_token
+
+  parameters:
+    EmployeeIdQuery:
+      name: employee_id
+      in: query
+      schema: { type: string, format: uuid }
+    DepartmentIdQuery:
+      name: department_id
+      in: query
+      schema: { type: string, format: uuid }
+    DateFromQuery:
+      name: date_from
+      in: query
+      schema: { type: string, format: date }
+    DateToQuery:
+      name: date_to
+      in: query
+      schema: { type: string, format: date }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, default: 1, minimum: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      schema: { type: integer, default: 15, minimum: 1, maximum: 100 }
+    AttendanceIdPath:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Unauthorized:
+      description: No or invalid JWT
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+    Forbidden:
+      description: Authenticated but lacks required guard (admin/employee/permission)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+    NotFound:
+      description: Attendance record not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+    ValidationFailed:
+      description: Zod validation failure
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiValidationErrorResponse' }
+
+  schemas:
+    ApiResponse:
+      type: object
+      required: [status, message, data]
+      properties:
+        status: { type: boolean, enum: [true] }
+        message: { type: string }
+
+    ApiPaginatedResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          required: [meta]
+          properties:
+            meta: { $ref: '#/components/schemas/PaginationMeta' }
+
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+
+    ApiErrorResponse:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, enum: [false] }
+        message: { type: string }
+
+    ApiValidationErrorResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiErrorResponse'
+        - type: object
+          properties:
+            errors:
+              type: object
+              additionalProperties:
+                type: array
+                items: { type: string }
+
+    AttendanceResource:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        employee:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            employee_id: { type: string, example: EMP-0001 }
+            department:
+              nullable: true
+              type: object
+              properties:
+                id: { type: string, format: uuid }
+                name: { type: string }
+        date: { type: string, format: date }
+        check_in_time: { type: string, nullable: true, description: ISO timestamp in deployment TZ }
+        check_out_time: { type: string, nullable: true }
+        working_hours: { type: number, nullable: true }
+        missing_hours: { type: number, nullable: true }
+        late_minutes: { type: integer, minimum: 0 }
+        is_late: { type: boolean }
+        is_manual: { type: boolean }
+        notes: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    CreateAttendanceBody:
+      type: object
+      required: [employee_id, date, check_in_time]
+      properties:
+        employee_id: { type: string, format: uuid }
+        date: { type: string, format: date, description: "must be today or earlier (deployment TZ)" }
+        check_in_time: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+        check_out_time: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$', nullable: true }
+        late_minutes: { type: integer, minimum: 0, default: 0 }
+        notes: { type: string, maxLength: 500, nullable: true }
+
+    UpdateAttendanceBody:
+      type: object
+      properties:
+        check_in_time: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+        check_out_time: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$', nullable: true }
+        late_minutes: { type: integer, minimum: 0 }
+        notes: { type: string, maxLength: 500, nullable: true }
+
+    AttendanceTodayResponse:
+      type: object
+      properties:
+        is_checked_in: { type: boolean }
+        check_in_time: { type: string, nullable: true, example: "09:12:00" }
+        check_out_time: { type: string, nullable: true }
+        late_minutes: { type: integer }
+        is_late: { type: boolean }
+        working_hours: { type: number, nullable: true }
+        missing_hours: { type: number, nullable: true }
+
+    AttendanceDurationResponse:
+      type: object
+      properties:
+        is_checked_in: { type: boolean }
+        check_in_time: { type: string, nullable: true }
+        duration_minutes: { type: integer, minimum: 0 }
+        formatted: { type: string, example: "3h 7m" }
+
+    CheckInResponse:
+      type: object
+      properties:
+        attendance_id: { type: string, format: uuid }
+        check_in_time: { type: string, example: "09:12:00" }
+        late_minutes: { type: integer }
+        is_late: { type: boolean }
+
+    CheckOutResponse:
+      type: object
+      properties:
+        attendance_id: { type: string, format: uuid }
+        check_in_time: { type: string }
+        check_out_time: { type: string }
+        working_hours: { type: number }
+        missing_hours: { type: number }
+        late_minutes: { type: integer }
+
+    EmployeeMonthlyStatsResponse:
+      type: object
+      properties:
+        month: { type: string, example: "2025-01" }
+        total_working_hours: { type: number }
+        expected_working_hours: { type: number }
+        missing_hours: { type: number }
+        total_late_minutes: { type: integer }
+        late_days_count: { type: integer }
+        present_days_count: { type: integer }
+        absent_days_count: { type: integer }
+
+    AdminAttendanceStatsResponse:
+      type: object
+      properties:
+        checked_in_today: { type: integer }
+        total_active_employees: { type: integer }
+        absent_today: { type: integer }
+        average_hours_today: { type: number }
+        late_today: { type: integer }

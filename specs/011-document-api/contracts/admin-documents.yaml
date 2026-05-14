@@ -1,0 +1,322 @@
+openapi: 3.0.3
+info:
+  title: M11 — Admin Document Endpoints
+  version: "1.0.0"
+  description: |
+    Document CRUD with file upload, soft-delete/restore, and downloads for
+    HR admins. Guards: `AdminGuard + PermissionsGuard` (JwtAuthGuard runs globally). All JSON responses use the
+    `{ status, message, data, meta? }` envelope; the download endpoint
+    bypasses the envelope and streams raw bytes with
+    `Content-Disposition: attachment`.
+
+servers:
+  - url: /api/v1
+
+components:
+  securitySchemes:
+    CookieAuth: { type: apiKey, in: cookie, name: hrm_access_token }
+    BearerAuth: { type: http, scheme: bearer }
+
+  schemas:
+    Assignee:
+      type: object
+      nullable: true
+      required: [id, name, employee_id]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        employee_id: { type: string }
+
+    FolderSummary:
+      type: object
+      nullable: true
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+
+    CreatorSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+
+    FileSummary:
+      type: object
+      required: [id, original_name, mime_type, size]
+      properties:
+        id: { type: string, format: uuid }
+        original_name: { type: string }
+        mime_type: { type: string }
+        size: { type: integer, minimum: 0 }
+
+    DocumentResource:
+      type: object
+      required: [id, title, folder, file, assigned_to, is_private, created_by, created_at, updated_at, deleted_at, last_accessed_at]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, maxLength: 255 }
+        description: { type: string, nullable: true, maxLength: 2000 }
+        folder: { $ref: '#/components/schemas/FolderSummary' }
+        file: { $ref: '#/components/schemas/FileSummary' }
+        assigned_to: { $ref: '#/components/schemas/Assignee' }
+        is_private: { type: boolean }
+        created_by: { $ref: '#/components/schemas/CreatorSummary' }
+        metadata: { type: object, nullable: true, additionalProperties: true }
+        last_accessed_at: { type: string, format: date-time, nullable: true }
+        deleted_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    UpdateDocumentRequest:
+      type: object
+      description: |
+        File cannot be replaced; this DTO does NOT accept a `file` field. If
+        the request body is multipart and includes a `file` part, the API
+        returns 422.
+      properties:
+        title: { type: string, maxLength: 255 }
+        description: { type: string, nullable: true, maxLength: 2000 }
+        folder_id: { type: string, format: uuid, nullable: true }
+        assigned_to: { type: string, format: uuid, nullable: true }
+        is_private: { type: boolean }
+
+    PaginatedDocumentList:
+      type: object
+      required: [status, message, data, meta]
+      properties:
+        status: { type: boolean, enum: [true] }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/DocumentResource' }
+        meta:
+          type: object
+          description: |
+            Pagination meta — uses the codebase-wide `PaginationMeta` shape
+            from `@hrm/types/api-response.ts`. Field names: `page`, `limit`
+            (page size), `total`, `totalPages` (camelCase). Note: query
+            param is `per_page` but the response field is `limit`.
+          required: [page, limit, total, totalPages]
+          properties:
+            page: { type: integer, minimum: 1 }
+            limit: { type: integer, minimum: 1, maximum: 100 }
+            total: { type: integer, minimum: 0 }
+            totalPages: { type: integer, minimum: 0 }
+
+    SuccessEnvelope:
+      type: object
+      required: [status, message, data]
+      properties:
+        status: { type: boolean, enum: [true] }
+        message: { type: string }
+        data: {}
+
+    ErrorEnvelope:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, enum: [false] }
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+security:
+  - CookieAuth: []
+  - BearerAuth: []
+
+paths:
+  /admin/documents:
+    get:
+      summary: List documents (paginated, filterable)
+      parameters:
+        - in: query
+          name: search
+          schema: { type: string }
+          description: Matches against title and description.
+        - in: query
+          name: folder_id
+          schema: { type: string, format: uuid }
+        - in: query
+          name: assigned_to
+          schema: { type: string, format: uuid }
+        - in: query
+          name: file_type
+          schema: { type: string, enum: [pdf, doc, docx, xls, xlsx, ppt, pptx, jpg, jpeg, png, zip] }
+        - in: query
+          name: include_deleted
+          schema: { type: boolean, default: false }
+        - in: query
+          name: sort_by
+          schema: { type: string, enum: [title, created_at, updated_at], default: created_at }
+        - in: query
+          name: sort_order
+          schema: { type: string, enum: [asc, desc], default: desc }
+        - in: query
+          name: page
+          schema: { type: integer, minimum: 1, default: 1 }
+        - in: query
+          name: per_page
+          schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
+      responses:
+        '200':
+          description: Paginated list.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginatedDocumentList' }
+        '401': { description: Unauthenticated }
+        '403': { description: Not an admin }
+        '422': { description: Validation error on query params }
+
+    post:
+      summary: Create document (multipart upload)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [title, file]
+              properties:
+                title: { type: string, maxLength: 255 }
+                description: { type: string, maxLength: 2000 }
+                folder_id: { type: string, format: uuid }
+                assigned_to: { type: string, format: uuid }
+                is_private: { type: boolean }
+                file:
+                  type: string
+                  format: binary
+                  description: |
+                    Max 20 MB. MIME must be one of:
+                    application/pdf, application/msword,
+                    application/vnd.openxmlformats-officedocument.wordprocessingml.document,
+                    application/vnd.ms-excel,
+                    application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,
+                    application/vnd.ms-powerpoint,
+                    application/vnd.openxmlformats-officedocument.presentationml.presentation,
+                    image/jpeg, image/png, application/zip.
+      responses:
+        '201':
+          description: Document created.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/DocumentResource' }
+        '401': { description: Unauthenticated }
+        '403': { description: Not an admin }
+        '404': { description: folder_id or assigned_to does not reference an existing row }
+        '422': { description: Validation / MIME / size error }
+
+  /admin/documents/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+
+    get:
+      summary: Get document detail
+      responses:
+        '200':
+          description: Document detail.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/DocumentResource' }
+        '401': { description: Unauthenticated }
+        '403': { description: Not an admin }
+        '404': { description: Not found }
+
+    patch:
+      summary: Update document metadata (file cannot be replaced)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateDocumentRequest' }
+      responses:
+        '200':
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/DocumentResource' }
+        '401': { description: Unauthenticated }
+        '403': { description: Not an admin }
+        '404': { description: Document, folder_id, or assigned_to target not found }
+        '422': { description: Validation error (includes a `file` multipart part → reject) }
+
+    delete:
+      summary: Soft-delete document
+      description: Sets `deleted_at = now()`. Underlying file is retained.
+      responses:
+        '204': { description: Soft-deleted }
+        '401': { description: Unauthenticated }
+        '403': { description: Not an admin }
+        '404': { description: Not found (already hard-deleted or never existed) }
+
+  /admin/documents/{id}/restore:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      summary: Restore a soft-deleted document
+      responses:
+        '200':
+          description: Restored.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/DocumentResource' }
+        '401': { description: Unauthenticated }
+        '403': { description: Not an admin }
+        '404': { description: Document not found (never existed, or is not in soft-deleted state) }
+
+  /admin/documents/{id}/download:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      summary: Download document file
+      description: |
+        Streams the file. Response headers:
+        - `Content-Type: <file.mime_type>`
+        - `Content-Disposition: attachment; filename*=UTF-8''<rfc5987-encoded original_name>`
+        On success, updates `last_accessed_at = now()` best-effort.
+      responses:
+        '200':
+          description: File bytes.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+              description: attachment; filename*=UTF-8''...
+        '401': { description: Unauthenticated }
+        '403': { description: Not an admin }
+        '404': { description: Document not found or soft-deleted }

@@ -1,0 +1,9 @@
+{
+  "list_retrieved": "Holidays retrieved successfully",
+  "retrieved": "Holiday retrieved successfully",
+  "created": "Holiday created successfully",
+  "updated": "Holiday updated successfully",
+  "deleted": "Holiday deleted successfully",
+  "not_found": "Holiday not found",
+  "scope_overlap": "Holiday scope overlaps with an existing entry on {{date}}"
+}

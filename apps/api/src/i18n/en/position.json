@@ -1,0 +1,12 @@
+{
+  "list_retrieved": "Positions retrieved successfully",
+  "retrieved": "Position retrieved successfully",
+  "created": "Position created successfully",
+  "updated": "Position updated successfully",
+  "deleted": "Position deleted successfully",
+  "not_found": "Position not found",
+  "name_exists_in_dept": "Position name already exists in this department",
+  "department_not_found": "Department not found",
+  "department_inactive": "Department is inactive",
+  "has_employees": "Cannot delete position with assigned employees"
+}

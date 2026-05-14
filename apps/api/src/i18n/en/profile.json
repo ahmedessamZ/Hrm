@@ -1,0 +1,7 @@
+{
+  "retrieved": "Profile retrieved",
+  "updated": "Profile updated",
+  "avatar_uploaded": "Avatar uploaded successfully",
+  "password_changed": "Password changed successfully",
+  "current_password_wrong": "Current password is incorrect"
+}

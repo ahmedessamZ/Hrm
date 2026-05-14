@@ -1,0 +1,34 @@
+{
+  "extends": "@hrm/config/tsconfig/nextjs",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": [
+        "./*"
+      ],
+      "@hrm/types": [
+        "../../packages/types/src"
+      ],
+      "@hrm/types/*": [
+        "../../packages/types/src/*"
+      ],
+      "@hrm/dto": [
+        "../../packages/dto/src"
+      ],
+      "@hrm/dto/*": [
+        "../../packages/dto/src/*"
+      ]
+    },
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "isolatedModules": true
+  },
+  "include": [
+    "next-env.d.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules"
+  ]
+}

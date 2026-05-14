@@ -1,0 +1,10 @@
+# Implementation Progress
+
+- [X] Phase 1: Setup (T001–T003) — package.json edited and env.validation.ts extended. **Developer must run `pnpm install` from a native WSL terminal** to materialize the new `@nestjs/axios` + `axios` deps; the existing `node_modules` cannot be cleanly mutated from a Windows-bash session against WSL UNC paths.
+- [X] Phase 2: Foundational (T004–T025) — encryption util + tests, shared types/DTO schemas, M14 setting service extension (encrypt/mask/getJiraConfig) + tests, JiraHttpClient + tests, JiraService skeleton (with `loadConfigForCaller`), Jira controller skeletons, JiraModule registered in AppModule. T014 (build packages) deferred to developer (native WSL needed).
+- [X] Phase 3: US1 — Admin tests Jira credentials (T026–T029) — testConnection method + service tests + admin controller route + controller tests. MVP: admin can save Jira creds (encrypted, masked) and validate via test-connection (both empty-body and full-body modes).
+- [X] Phase 4: US2 — Employee lists assigned Jira tasks (T030–T034) — resolveAccountId + searchTasks methods (with /search/jql cursor pagination), employee controller GET / route + tests. Empty list short-circuit when no email or no Jira user matches.
+- [X] Phase 5: US3 — Employee views a task detail (T035–T040) — ADF flattener + tests, getTaskDetail (parallel issue+transitions calls), employee controller GET /:issueKey route + tests. Detail returns flattened plain text + raw ADF + available transitions.
+- [X] Phase 6: US4 — Employee updates task status (T041–T044) — executeTransition (with onBadRequest mapper for Jira 400 → 422), employee controller PATCH /:issueKey/status route + tests.
+- [~] Phase 7: Polish (T045–T050) — T049 (CLAUDE.md gate, no diff vs origin/main) + T050 (STATUS.md updated). T045–T048 (build + tests + quickstart smoke test) **deferred to developer's WSL terminal** because cross-OS pnpm store conflict prevents `pnpm install`/`build`/`test` from completing in this Windows-bash session.
+- [ ] Acceptance Criteria Validation — must be exercised by developer once T045–T048 run cleanly.

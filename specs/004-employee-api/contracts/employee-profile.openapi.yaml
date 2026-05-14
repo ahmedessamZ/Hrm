@@ -1,0 +1,188 @@
+openapi: 3.1.0
+info:
+  title: M04 — Employee Self-Service Profile
+  version: 1.0.0
+  description: |
+    Endpoints for an authenticated employee to view and maintain their own profile and avatar.
+    All endpoints require `JwtAuthGuard` + `EmployeeGuard`. `req.user.id` always identifies the
+    operating employee; no `:id` path parameter — employees never address profiles by ID here.
+
+servers:
+  - url: /api/v1
+
+paths:
+  /employee/profile:
+    get:
+      operationId: getMyProfile
+      summary: View own full profile
+      tags: [Employee · Profile]
+      security: [{ bearerAuth: [], cookieAuth: [] }]
+      responses:
+        '200':
+          description: Own profile
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/EmployeeResource' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          description: Authenticated as admin, not employee
+          content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+
+    put:
+      operationId: updateMyProfile
+      summary: Update own profile (whitelisted fields only)
+      description: |
+        Accepts only the 5 fields explicitly listed in `UpdateProfileRequest`. Any additional fields
+        in the request body are **silently ignored** (per business rule 5). No 400 is returned
+        for attempts to update restricted fields — they are simply not applied.
+      tags: [Employee · Profile]
+      security: [{ bearerAuth: [], cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateProfileRequest' }
+      responses:
+        '200':
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/EmployeeResource' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /employee/profile/avatar:
+    post:
+      operationId: uploadMyAvatar
+      summary: Upload or replace own avatar
+      description: |
+        Uploads a new avatar. If the employee already has one, the previous file is deleted from
+        storage *after* the new one is successfully stored. No thumbnail generation — frontend handles
+        display sizing. Returns the new `FileResource`.
+      tags: [Employee · Profile]
+      security: [{ bearerAuth: [], cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 'image/jpeg, image/png, or image/webp. Max 2 MB.'
+      responses:
+        '200':
+          description: Avatar uploaded
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/FileResource' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422':
+          description: |
+            Invalid file — wrong mime type, size exceeds 2 MB, or the upload failed validation.
+          content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    cookieAuth: { type: apiKey, in: cookie, name: hrm_access_token }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid credentials
+      content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+    Forbidden:
+      description: Authenticated but not an employee
+      content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+    ValidationError:
+      description: Zod validation failed
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items: { type: string }
+
+  schemas:
+    ApiEnvelope:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, enum: [true] }
+        message: { type: string }
+        data: {}
+
+    ApiError:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, enum: [false] }
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+    UpdateProfileRequest:
+      type: object
+      description: |
+        Only these 5 fields are applied. Any other fields sent in the body are silently ignored.
+      properties:
+        personal_email: { type: string, format: email, nullable: true }
+        phone: { type: string, maxLength: 50 }
+        address: { type: string, maxLength: 500, nullable: true }
+        emergency_contact_name: { type: string, maxLength: 255, nullable: true }
+        emergency_contact_phone: { type: string, maxLength: 50, nullable: true }
+
+    FileResource:
+      type: object
+      required: [id, url, original_name, mime_type, size]
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string, format: uri }
+        original_name: { type: string }
+        mime_type: { type: string }
+        size: { type: integer }
+
+    # Mirrored from admin-employees.openapi.yaml for stand-alone readability.
+    EmployeeResource:
+      type: object
+      description: See `admin-employees.openapi.yaml` for the authoritative definition.
+      properties:
+        id: { type: string, format: uuid }
+        employee_id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        personal_email: { type: string, format: email, nullable: true }
+        phone: { type: string }
+        address: { type: string, nullable: true }
+        emergency_contact_name: { type: string, nullable: true }
+        emergency_contact_phone: { type: string, nullable: true }
+        avatar: { $ref: '#/components/schemas/FileResource', nullable: true }

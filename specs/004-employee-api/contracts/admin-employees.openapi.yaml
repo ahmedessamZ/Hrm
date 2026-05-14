@@ -1,0 +1,476 @@
+openapi: 3.1.0
+info:
+  title: M04 — Employee API (Admin CRUD)
+  version: 1.0.0
+  description: |
+    Admin endpoints for managing the employee roster.
+    All endpoints require `JwtAuthGuard` + `AdminGuard` + `PermissionsGuard`.
+    Responses use the global envelope `{ status, message, data, meta? }` applied by `ResponseInterceptor`.
+
+servers:
+  - url: /api/v1
+
+paths:
+  /admin/employees:
+    get:
+      operationId: listEmployees
+      summary: Paginated employee list
+      description: |
+        Returns a paginated list of non-soft-deleted employees with search, filter, and sort support.
+      tags: [Admin · Employees]
+      security: [{ bearerAuth: [], cookieAuth: [] }]
+      x-permissions: [employees.view]
+      parameters:
+        - { $ref: '#/components/parameters/search' }
+        - { $ref: '#/components/parameters/departmentId' }
+        - { $ref: '#/components/parameters/positionId' }
+        - { $ref: '#/components/parameters/status' }
+        - { $ref: '#/components/parameters/level' }
+        - { $ref: '#/components/parameters/contractType' }
+        - { $ref: '#/components/parameters/sortBy' }
+        - { $ref: '#/components/parameters/sortOrder' }
+        - { $ref: '#/components/parameters/page' }
+        - { $ref: '#/components/parameters/perPage' }
+      responses:
+        '200':
+          description: Paginated list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmployeeListPaginated' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+    post:
+      operationId: createEmployee
+      summary: Create employee
+      description: |
+        Creates a new employee. Auto-generates `employee_id` in `EMP-NNNN` format (fixed prefix, global sequence),
+        hashes the password, and logs a welcome email payload (stub — real sending deferred).
+        Returns 409 for duplicate email (including soft-deleted employees).
+      tags: [Admin · Employees]
+      security: [{ bearerAuth: [], cookieAuth: [] }]
+      x-permissions: [employees.create]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateEmployeeRequest' }
+      responses:
+        '201':
+          description: Employee created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/EmployeeResource' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          description: Email already exists
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /admin/employees/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/id' }
+
+    get:
+      operationId: getEmployee
+      summary: View employee detail
+      tags: [Admin · Employees]
+      security: [{ bearerAuth: [], cookieAuth: [] }]
+      x-permissions: [employees.view]
+      responses:
+        '200':
+          description: Employee detail
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/EmployeeResource' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+    put:
+      operationId: updateEmployee
+      summary: Update employee (partial)
+      description: |
+        Updates any subset of employee fields. All fields are optional (partial update).
+        - 409 if `email` is changed to one that already exists.
+        - 400 if `reporting_to` creates a cycle in the management chain.
+      tags: [Admin · Employees]
+      security: [{ bearerAuth: [], cookieAuth: [] }]
+      x-permissions: [employees.update]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateEmployeeRequest' }
+      responses:
+        '200':
+          description: Employee updated
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/EmployeeResource' }
+        '400':
+          description: Reporting chain cycle detected
+          content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Email already exists
+          content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+    delete:
+      operationId: softDeleteEmployee
+      summary: Soft-delete employee
+      description: Sets `deleted_at`. The `employee_id` and `email` remain reserved.
+      tags: [Admin · Employees]
+      security: [{ bearerAuth: [], cookieAuth: [] }]
+      x-permissions: [employees.delete]
+      responses:
+        '200':
+          description: Employee soft-deleted
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data: { nullable: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Employee not found or already deleted
+          content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Mobile clients send `Authorization: Bearer <access_token>`
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: hrm_access_token
+      description: Web clients rely on the httpOnly cookie set at login
+
+  parameters:
+    id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+    search:
+      name: search
+      in: query
+      schema: { type: string }
+      description: Matches `name`, `email`, or `employee_id` (partial, case-insensitive)
+
+    departmentId:
+      name: department_id
+      in: query
+      schema: { type: string, format: uuid }
+
+    positionId:
+      name: position_id
+      in: query
+      schema: { type: string, format: uuid }
+
+    status:
+      name: status
+      in: query
+      schema: { $ref: '#/components/schemas/EmployeeStatus' }
+
+    level:
+      name: level
+      in: query
+      schema: { $ref: '#/components/schemas/EmployeeLevel' }
+
+    contractType:
+      name: contract_type
+      in: query
+      schema: { $ref: '#/components/schemas/ContractType' }
+
+    sortBy:
+      name: sort_by
+      in: query
+      schema:
+        type: string
+        enum: [name, email, employee_id, created_at, company_date_of_joining]
+        default: created_at
+
+    sortOrder:
+      name: sort_order
+      in: query
+      schema: { type: string, enum: [asc, desc], default: desc }
+
+    page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+
+    perPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 15 }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid credentials
+      content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+    Forbidden:
+      description: Authenticated but lacks required role/permission
+      content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+    NotFound:
+      description: Employee does not exist or is soft-deleted
+      content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+    ValidationError:
+      description: Zod validation failed
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/ApiError'
+              - type: object
+                properties:
+                  errors:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items: { type: string }
+
+  schemas:
+    ApiEnvelope:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, enum: [true] }
+        message: { type: string }
+        data: {}
+
+    ApiError:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, enum: [false] }
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+
+    Gender: { type: string, enum: [male, female] }
+    MaritalStatus: { type: string, enum: [single, married, divorced, widowed] }
+    ContractType: { type: string, enum: [permanent, fulltime, parttime, freelance, credit_hours, internship] }
+    EmployeeLevel: { type: string, enum: [internship, entry, junior, mid, senior, lead, manager] }
+    EmployeeStatus: { type: string, enum: [active, inactive, suspended, terminated] }
+    SocialInsuranceStatus: { type: string, enum: [enrolled, not_enrolled, pending] }
+
+    DepartmentRef:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+      required: [id, name]
+
+    PositionRef:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+      required: [id, name]
+
+    ManagerRef:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        employee_id: { type: string }
+      required: [id, name, employee_id]
+
+    FileResource:
+      type: object
+      required: [id, url, original_name, mime_type, size]
+      properties:
+        id: { type: string, format: uuid }
+        url: { type: string, format: uri }
+        original_name: { type: string }
+        mime_type: { type: string }
+        size: { type: integer }
+
+    EmployeeResource:
+      type: object
+      required:
+        - id
+        - employee_id
+        - name
+        - email
+        - phone
+        - gender
+        - department
+        - position
+        - level
+        - contract_type
+        - company_date_of_joining
+        - status
+        - created_at
+        - updated_at
+      properties:
+        id: { type: string, format: uuid }
+        employee_id: { type: string, pattern: '^[A-Z]{3}\d{4}$' }
+        name: { type: string }
+        email: { type: string, format: email }
+        personal_email: { type: string, format: email, nullable: true }
+        phone: { type: string }
+        business_phone: { type: string, nullable: true }
+        date_of_birth: { type: string, format: date, nullable: true }
+        gender: { $ref: '#/components/schemas/Gender' }
+        marital_status: { $ref: '#/components/schemas/MaritalStatus', nullable: true }
+        national_id: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+        emergency_contact_name: { type: string, nullable: true }
+        emergency_contact_phone: { type: string, nullable: true }
+        department: { $ref: '#/components/schemas/DepartmentRef' }
+        position: { $ref: '#/components/schemas/PositionRef' }
+        manager: { $ref: '#/components/schemas/ManagerRef', nullable: true }
+        level: { $ref: '#/components/schemas/EmployeeLevel' }
+        contract_type: { $ref: '#/components/schemas/ContractType' }
+        company_date_of_joining: { type: string, format: date }
+        status: { $ref: '#/components/schemas/EmployeeStatus' }
+        social_insurance_status: { $ref: '#/components/schemas/SocialInsuranceStatus', nullable: true }
+        social_insurance_number: { type: string, nullable: true }
+        avatar: { $ref: '#/components/schemas/FileResource', nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    EmployeeListResource:
+      type: object
+      required:
+        - id
+        - employee_id
+        - name
+        - email
+        - phone
+        - department
+        - position
+        - level
+        - status
+        - company_date_of_joining
+      properties:
+        id: { type: string, format: uuid }
+        employee_id: { type: string }
+        name: { type: string }
+        email: { type: string, format: email }
+        phone: { type: string }
+        department: { $ref: '#/components/schemas/DepartmentRef' }
+        position: { $ref: '#/components/schemas/PositionRef' }
+        level: { $ref: '#/components/schemas/EmployeeLevel' }
+        status: { $ref: '#/components/schemas/EmployeeStatus' }
+        avatar: { $ref: '#/components/schemas/FileResource', nullable: true }
+        company_date_of_joining: { type: string, format: date }
+
+    EmployeeListPaginated:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelope'
+        - type: object
+          properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/EmployeeListResource' }
+            meta: { $ref: '#/components/schemas/PaginationMeta' }
+
+    CreateEmployeeRequest:
+      type: object
+      required:
+        - name
+        - email
+        - password
+        - phone
+        - department_id
+        - position_id
+        - gender
+        - level
+        - contract_type
+        - company_date_of_joining
+      properties:
+        name: { type: string, maxLength: 255 }
+        email: { type: string, format: email, maxLength: 255 }
+        password: { type: string, minLength: 8, maxLength: 255 }
+        personal_email: { type: string, format: email, nullable: true }
+        phone: { type: string, maxLength: 50 }
+        business_phone: { type: string, maxLength: 50, nullable: true }
+        department_id: { type: string, format: uuid }
+        position_id: { type: string, format: uuid }
+        reporting_to: { type: string, format: uuid, nullable: true }
+        date_of_birth: { type: string, format: date, nullable: true }
+        gender: { $ref: '#/components/schemas/Gender' }
+        marital_status: { $ref: '#/components/schemas/MaritalStatus', nullable: true }
+        national_id: { type: string, maxLength: 20, nullable: true }
+        address: { type: string, maxLength: 500, nullable: true }
+        emergency_contact_name: { type: string, maxLength: 255, nullable: true }
+        emergency_contact_relation: { type: string, maxLength: 100, nullable: true }
+        emergency_contact_phone: { type: string, maxLength: 50, nullable: true }
+        contract_type: { $ref: '#/components/schemas/ContractType' }
+        level: { $ref: '#/components/schemas/EmployeeLevel' }
+        company_date_of_joining: { type: string, format: date }
+        social_insurance_status: { $ref: '#/components/schemas/SocialInsuranceStatus', nullable: true }
+        social_insurance_number: { type: string, maxLength: 50, nullable: true }
+
+    UpdateEmployeeRequest:
+      description: All fields optional (partial update) — same shape as CreateEmployeeRequest minus `password`.
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        email: { type: string, format: email, maxLength: 255 }
+        personal_email: { type: string, format: email, nullable: true }
+        phone: { type: string, maxLength: 50 }
+        business_phone: { type: string, maxLength: 50, nullable: true }
+        department_id: { type: string, format: uuid }
+        position_id: { type: string, format: uuid }
+        reporting_to: { type: string, format: uuid, nullable: true }
+        date_of_birth: { type: string, format: date, nullable: true }
+        gender: { $ref: '#/components/schemas/Gender' }
+        marital_status: { $ref: '#/components/schemas/MaritalStatus', nullable: true }
+        national_id: { type: string, maxLength: 20, nullable: true }
+        address: { type: string, maxLength: 500, nullable: true }
+        emergency_contact_name: { type: string, maxLength: 255, nullable: true }
+        emergency_contact_relation: { type: string, maxLength: 100, nullable: true }
+        emergency_contact_phone: { type: string, maxLength: 50, nullable: true }
+        contract_type: { $ref: '#/components/schemas/ContractType' }
+        level: { $ref: '#/components/schemas/EmployeeLevel' }
+        company_date_of_joining: { type: string, format: date }
+        status: { $ref: '#/components/schemas/EmployeeStatus' }
+        social_insurance_status: { $ref: '#/components/schemas/SocialInsuranceStatus', nullable: true }
+        social_insurance_number: { type: string, maxLength: 50, nullable: true }

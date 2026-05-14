@@ -1,0 +1,23 @@
+{
+  "failed": "Validation failed",
+  "required": "{{field}} is required",
+  "invalid": "{{field}} is invalid",
+  "invalid_type": "{{field}} must be of type {{expected}}",
+  "invalid_email": "Invalid email address",
+  "invalid_uuid": "Invalid identifier",
+  "invalid_date": "Invalid date",
+  "too_short": "{{field}} must be at least {{min}} characters",
+  "too_long": "{{field}} must be at most {{max}} characters",
+  "min_value": "{{field}} must be at least {{min}}",
+  "max_value": "{{field}} must be at most {{max}}",
+  "invalid_enum": "{{field}} must be one of: {{options}}",
+  "passwords_dont_match": "Passwords do not match",
+  "end_before_start": "{{end_field}} must be on or after {{start_field}}",
+  "end_time_before_start": "{{end_field}} must be after {{start_field}}",
+  "holiday_end_before_start": "End date must be on or after the start date",
+  "holiday_recurring_cross_year": "Recurring holidays cannot span across years — end date must be in the same year as the start date",
+  "file_required": "File is required",
+  "file_too_large": "File is too large (max {{max_mb}} MB)",
+  "file_invalid_type": "File type not allowed (expected: {{allowed}})",
+  "deleted_only_include_deleted_mutex": "deleted_only and include_deleted cannot both be true"
+}

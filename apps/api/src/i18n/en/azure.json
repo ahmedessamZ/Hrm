@@ -1,0 +1,59 @@
+{
+  "settings_saved": "Azure AD settings saved successfully",
+  "settings_retrieved": "Azure AD settings retrieved",
+  "test_connection_success": "Connected — tenant: {tenantName}",
+  "test_connection_auth_failed": "Microsoft authentication failed — check your client ID and secret",
+  "test_connection_scope_error": "Connection failed — required Graph permissions are missing or admin consent is needed",
+  "test_connection_network_error": "Cannot reach Microsoft endpoints — check network connectivity",
+  "test_connection_throttled": "Microsoft API is throttled — please retry in a few seconds",
+  "settings_not_configured": "Azure AD integration is not configured — set tenant ID and client credentials in Settings",
+  "auth_failed_retest": "Microsoft authentication failed — please re-test the connection in Settings",
+
+  "sso_redirect": "Redirecting to Microsoft login",
+  "sso_login_success": "Signed in with Microsoft successfully",
+  "account_not_provisioned": "Your Microsoft account is not linked to an HRM account. Contact your HR administrator.",
+  "account_disabled": "Your Microsoft account has been disabled. Contact your IT administrator.",
+  "sso_callback_failed": "Sign-in with Microsoft failed. Please try again or use your password.",
+  "sso_required_grace_period_expired": "Password sign-in is no longer accepted. Please sign in with Microsoft.",
+  "grace_period_active_days_remaining": "{days} day(s) remaining before Microsoft sign-in becomes required",
+  "grace_period_ended": "Grace period ended on {date} — Microsoft sign-in is now required for linked accounts",
+
+  "user_not_found": "Azure user not found",
+  "user_mapping_not_found": "No Azure account is linked to this HRM record",
+  "employee_already_mapped": "This employee already has a linked Azure account",
+  "user_already_deactivated": "This Azure user is already deactivated",
+  "replacement_manager_required": "A replacement manager must be selected when reassigning direct reports",
+  "forwarding_mailbox_required": "At least one forwarding mailbox must be selected when email forwarding is enabled",
+  "replacement_is_direct_report": "The selected replacement manager is a direct report of the user being deactivated",
+  "replacement_manager_disabled": "The selected replacement manager is disabled in Azure AD — choose an active user",
+  "manager_cycle_detected": "This manager assignment would create a circular reporting chain",
+  "manager_self_reference": "A user cannot be their own manager",
+  "manager_disabled": "The selected manager is disabled in Azure AD — choose an active user",
+  "no_seats_available": "No license seats available for the selected SKU — purchase additional licenses or choose a different plan",
+
+  "user_provisioned": "Azure account provisioned successfully",
+  "provision_failed": "Azure account provisioning failed",
+  "users_retrieved": "Azure users retrieved",
+  "user_retrieved": "Azure user retrieved",
+
+  "deactivation_started": "Off-boarding workflow started",
+  "deactivation_completed": "User deactivated successfully",
+  "deactivation_partial": "User deactivation completed with some steps failed",
+  "hrm_termination_failed_retry": "Azure account was disabled but the HRM employee record could not be updated",
+
+  "licenses_updated": "Licenses updated successfully",
+  "manager_updated": "Manager updated successfully",
+  "manager_removed": "Manager removed successfully",
+
+  "audit_logs_retrieved": "Audit logs retrieved",
+
+  "deactivation_step_forward_email": "Email forwarding",
+  "deactivation_step_reassign_reports": "Reassign direct reports",
+  "deactivation_step_remove_licenses": "Remove licenses",
+  "deactivation_step_disable_account": "Disable Azure account",
+  "deactivation_step_terminate_hrm": "Terminate HRM employee",
+
+  "retry_hrm_termination": "Retry HRM Termination",
+  "hrm_termination_retried": "HRM employee status updated to terminated",
+  "done": "Done"
+}

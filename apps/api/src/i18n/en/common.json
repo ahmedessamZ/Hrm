@@ -1,0 +1,9 @@
+{
+  "operation_successful": "Operation successful",
+  "unauthorized": "Unauthorized",
+  "forbidden": "Forbidden",
+  "not_found": "Resource not found",
+  "conflict": "Conflict",
+  "server_error": "Internal server error",
+  "throttled": "Too many requests"
+}

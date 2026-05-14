@@ -1,0 +1,527 @@
+openapi: 3.1.0
+info:
+  title: HRM API — Jira Integration (M17)
+  version: 1.0.0
+  description: |
+    OpenAPI fragment for the Jira Integration module. Endpoints documented here
+    are additive to the existing HRM API. Settings PATCH/GET behavior is
+    inherited from M14 — only the new validation rules and pass-through behavior
+    for Jira keys are documented in this fragment.
+
+    All endpoints share these conventions:
+    - Auth via JWT in `hrm_access_token` httpOnly cookie OR `Authorization: Bearer`
+    - Success responses wrap data: `{ status: true, message, data, meta? }`
+    - Error responses: `{ status: false, message, errors? }`
+servers:
+  - url: /api/v1
+
+tags:
+  - name: Jira (Admin)
+  - name: Jira (Employee)
+
+paths:
+  /admin/jira/test-connection:
+    post:
+      tags: [Jira (Admin)]
+      summary: Test Jira connection
+      description: |
+        Verifies that the supplied or stored Jira credentials can reach the
+        configured Jira project.
+        - Empty/omitted body: tests **stored** credentials.
+        - Full body (all four fields): tests **supplied** credentials WITHOUT
+          persisting them.
+        - Partial body (some fields, not all four): rejected with 422.
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      x-guards: [AdminGuard, PermissionsGuard]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestJiraConnectionRequest'
+      responses:
+        '200':
+          description: Connection successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestConnectionSuccessResponse'
+        '400':
+          description: Empty body and stored Jira settings are not configured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: false
+                message: Jira integration not configured
+                errors: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Partial body (not all four fields supplied)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+        '502':
+          description: Jira returned a non-success status (auth/permissions/server)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                status: false
+                message: 'Jira connection failed: Invalid API token'
+                errors: null
+        '504':
+          description: Jira request timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /employee/jira/tasks:
+    get:
+      tags: [Jira (Employee)]
+      summary: List my assigned Jira tasks
+      description: |
+        Returns Jira issues assigned to the authenticated employee.
+
+        Resolution flow:
+        1. Server calls `GET /rest/api/3/user/search?query={employee.email}` to
+           obtain the Jira `accountId`.
+        2. Server calls Jira's JQL search (`/rest/api/3/search/jql`) with
+           `assignee = "{accountId}" AND project = "{project_key}"`.
+        3. If step 1 returns no match (or employee has no email), responds
+           with an empty list (HTTP 200) without calling step 2.
+
+        Pagination uses **cursor tokens** (`next_page_token`) — see deviation
+        note in research.md R4.
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      x-guards: [EmployeeGuard]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [to_do, in_progress, done, all]
+            default: all
+        - name: sort_by
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [updated, created, priority]
+            default: updated
+        - name: sort_order
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: next_page_token
+          in: query
+          required: false
+          description: Opaque cursor returned by the previous response. Omit for the first page.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Task list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JiraTaskListResponse'
+        '400':
+          description: Jira credentials not configured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Invalid query parameters
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+        '429':
+          description: Jira rate limit exceeded (proxied)
+          headers:
+            Retry-After:
+              schema: { type: string }
+              description: Seconds to wait before retrying (passed through from Jira)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Jira authentication or upstream service failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '504':
+          description: Jira request timed out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /employee/jira/tasks/{issueKey}:
+    get:
+      tags: [Jira (Employee)]
+      summary: Get a Jira task detail
+      description: |
+        Fetches a single Jira issue plus its available status transitions.
+        The endpoint does NOT enforce that the issue is assigned to the
+        authenticated employee — Jira itself controls visibility based on
+        project permissions.
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      x-guards: [EmployeeGuard]
+      parameters:
+        - $ref: '#/components/parameters/issueKey'
+      responses:
+        '200':
+          description: Task detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JiraTaskDetailResponse'
+        '400':
+          description: Jira credentials not configured
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Jira issue not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: Invalid issueKey format
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationErrorResponse' }
+        '429':
+          description: Jira rate limit exceeded
+          headers:
+            Retry-After: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '502': { $ref: '#/components/responses/Bad502' }
+        '504': { $ref: '#/components/responses/Bad504' }
+
+  /employee/jira/tasks/{issueKey}/status:
+    patch:
+      tags: [Jira (Employee)]
+      summary: Update a Jira task's status (execute a transition)
+      description: |
+        Executes the Jira transition identified by `transition_id`. The
+        backend forwards directly to Jira; if `transition_id` is invalid
+        for this issue's workflow, Jira returns 400 and we map it to 422.
+      security: [{ cookieAuth: [] }, { bearerAuth: [] }]
+      x-guards: [EmployeeGuard]
+      parameters:
+        - $ref: '#/components/parameters/issueKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateJiraTaskStatusRequest' }
+      responses:
+        '200':
+          description: Transition executed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/EnvelopeOk'
+                  - properties:
+                      data:
+                        type: object
+                        properties:
+                          issue_key: { type: string, example: HRM-123 }
+                          transition_id: { type: string, example: '31' }
+        '400':
+          description: Jira credentials not configured
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: Jira issue not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '422':
+          description: Invalid issueKey format OR transition_id invalid for this issue
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ValidationErrorResponse' }
+        '429':
+          description: Jira rate limit exceeded
+          headers:
+            Retry-After: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '502': { $ref: '#/components/responses/Bad502' }
+        '504': { $ref: '#/components/responses/Bad504' }
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: hrm_access_token
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    issueKey:
+      name: issueKey
+      in: path
+      required: true
+      description: Jira issue key, e.g. `HRM-123`. Validated against `^[A-Z][A-Z0-9]+-\d+$`.
+      schema:
+        type: string
+        pattern: '^[A-Z][A-Z0-9]+-\d+$'
+        example: HRM-123
+
+  responses:
+    Unauthorized:
+      description: Authentication required
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example: { status: false, message: Unauthorized }
+    Forbidden:
+      description: Authenticated user lacks the required role
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+          example: { status: false, message: Forbidden }
+    Bad502:
+      description: Jira upstream failure (auth, permissions, or 5xx)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Bad504:
+      description: Jira request timed out
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  schemas:
+    EnvelopeOk:
+      type: object
+      required: [status, message, data]
+      properties:
+        status: { type: boolean, enum: [true] }
+        message: { type: string }
+        data: { type: object, nullable: true }
+        meta: { type: object, nullable: true }
+
+    ErrorResponse:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, enum: [false] }
+        message: { type: string }
+        errors:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+    ValidationErrorResponse:
+      allOf:
+        - $ref: '#/components/schemas/ErrorResponse'
+        - properties:
+            errors:
+              type: object
+              additionalProperties:
+                type: array
+                items: { type: string }
+              example:
+                jira_api_url: ['Field is required when other Jira fields are supplied']
+
+    TestJiraConnectionRequest:
+      description: |
+        Optional. Empty body tests stored credentials. If any field is
+        present, ALL four are required.
+      type: object
+      properties:
+        jira_api_url:
+          type: string
+          format: uri
+          maxLength: 255
+          pattern: '^https://'
+        jira_email:
+          type: string
+          format: email
+          maxLength: 255
+        jira_api_token:
+          type: string
+          maxLength: 500
+        jira_project_key:
+          type: string
+          pattern: '^[A-Z][A-Z0-9]+$'
+          maxLength: 20
+      additionalProperties: false
+
+    TestConnectionSuccessResponse:
+      allOf:
+        - $ref: '#/components/schemas/EnvelopeOk'
+        - properties:
+            data:
+              $ref: '#/components/schemas/JiraConnectionTestResult'
+      example:
+        status: true
+        message: Jira connection successful
+        data:
+          project_name: HRM Project
+          project_key: HRM
+          server_info: Jira Cloud
+
+    JiraConnectionTestResult:
+      type: object
+      required: [project_name, project_key, server_info]
+      properties:
+        project_name: { type: string }
+        project_key: { type: string }
+        server_info: { type: string, example: Jira Cloud }
+
+    JiraStatus:
+      type: object
+      required: [name, category]
+      properties:
+        name: { type: string, example: In Progress }
+        category:
+          type: string
+          enum: [to_do, in_progress, done]
+
+    JiraPriority:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, example: High }
+        icon_url: { type: string, format: uri, nullable: true }
+
+    JiraIssueType:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, example: Story }
+        icon_url: { type: string, format: uri, nullable: true }
+
+    JiraUser:
+      type: object
+      required: [display_name]
+      properties:
+        display_name: { type: string }
+        email: { type: string, format: email, nullable: true }
+
+    JiraTransition:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, example: '31' }
+        name: { type: string, example: Done }
+
+    JiraTaskListItem:
+      type: object
+      required: [issue_key, summary, status, type, updated_at]
+      properties:
+        issue_key: { type: string, example: HRM-123 }
+        summary: { type: string }
+        status: { $ref: '#/components/schemas/JiraStatus' }
+        priority:
+          allOf: [{ $ref: '#/components/schemas/JiraPriority' }]
+          nullable: true
+        type: { $ref: '#/components/schemas/JiraIssueType' }
+        assignee:
+          allOf: [{ $ref: '#/components/schemas/JiraUser' }]
+          nullable: true
+        due_date: { type: string, format: date, nullable: true }
+        updated_at: { type: string, format: date-time }
+
+    JiraTaskDetail:
+      allOf:
+        - $ref: '#/components/schemas/JiraTaskListItem'
+        - type: object
+          required: [labels, available_transitions, created_at]
+          properties:
+            description: { type: string, nullable: true }
+            description_adf:
+              type: object
+              nullable: true
+              description: Raw Atlassian Document Format JSON tree
+              additionalProperties: true
+            reporter:
+              allOf: [{ $ref: '#/components/schemas/JiraUser' }]
+              nullable: true
+            labels:
+              type: array
+              items: { type: string }
+            available_transitions:
+              type: array
+              items: { $ref: '#/components/schemas/JiraTransition' }
+            created_at: { type: string, format: date-time }
+
+    JiraTaskListResponse:
+      allOf:
+        - $ref: '#/components/schemas/EnvelopeOk'
+        - properties:
+            data:
+              type: array
+              items: { $ref: '#/components/schemas/JiraTaskListItem' }
+            meta:
+              type: object
+              required: [limit]
+              properties:
+                limit: { type: integer, example: 20 }
+                next_page_token:
+                  type: string
+                  nullable: true
+                  description: Cursor for the next page; null if this is the last page.
+
+    JiraTaskDetailResponse:
+      allOf:
+        - $ref: '#/components/schemas/EnvelopeOk'
+        - properties:
+            data: { $ref: '#/components/schemas/JiraTaskDetail' }
+
+    UpdateJiraTaskStatusRequest:
+      type: object
+      required: [transition_id]
+      additionalProperties: false
+      properties:
+        transition_id:
+          type: string
+          minLength: 1
+          example: '31'

@@ -1,0 +1,9 @@
+{
+  "generated": "تم إنشاء رمز QR",
+  "list_retrieved": "تم استرجاع رموز QR",
+  "retrieved": "تم استرجاع رمز QR",
+  "deactivated": "تم إلغاء تنشيط رمز QR",
+  "not_found": "رمز QR غير موجود",
+  "expired_or_inactive": "رمز QR منتهي الصلاحية أو غير نشط",
+  "unable_to_generate": "تعذّر توليد رمز QR فريد"
+}

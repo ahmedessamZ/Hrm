@@ -1,0 +1,117 @@
+openapi: 3.1.0
+info:
+  title: M04 — Employee Bulk Import
+  version: 1.0.0
+  description: |
+    Bulk import employees via Excel (.xlsx) or CSV.
+    Partial success is allowed — valid rows are inserted, invalid rows are reported with field-level errors.
+    Throttled to 5 requests/minute per user to protect the DB from runaway imports.
+
+servers:
+  - url: /api/v1
+
+paths:
+  /admin/employees/import:
+    post:
+      operationId: importEmployees
+      summary: Bulk import employees from xlsx or csv
+      tags: [Admin · Employees]
+      security: [{ bearerAuth: [], cookieAuth: [] }]
+      x-permissions: [employees.import]
+      x-throttle: { limit: 5, ttl: 60000 }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: |
+                    Expected headers (case-insensitive, first row):
+                    name, email, password, phone, department_name, position_name, gender,
+                    contract_type, level, company_date_of_joining,
+                    personal_email, business_phone, date_of_birth, marital_status,
+                    national_id, address, emergency_contact_name, emergency_contact_relation,
+                    emergency_contact_phone, social_insurance_status, social_insurance_number, reporting_employee_id
+                    (If `password` is omitted, a random one is generated and emailed.)
+      responses:
+        '200':
+          description: Import completed (may include row-level errors)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ImportResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422':
+          description: |
+            File-level validation failed — invalid mime type, file size > 10 MB, or unparseable content.
+            Row-level errors are returned in 200 responses.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '429':
+          description: Rate limit exceeded (5 imports/min)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+    cookieAuth: { type: apiKey, in: cookie, name: hrm_access_token }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid credentials
+      content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+    Forbidden:
+      description: Lacks employees.import permission
+      content: { application/json: { schema: { $ref: '#/components/schemas/ApiError' } } }
+
+  schemas:
+    ApiEnvelope:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, enum: [true] }
+        message: { type: string }
+        data: {}
+
+    ApiError:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, enum: [false] }
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+    ImportRowError:
+      type: object
+      required: [row, field, message]
+      properties:
+        row: { type: integer, description: 1-based row number (header row = 1; first data row = 2) }
+        field: { type: string, description: Name of the invalid field }
+        message: { type: string, description: Human-readable error message }
+
+    ImportResult:
+      type: object
+      required: [imported, failed, errors]
+      properties:
+        imported: { type: integer, minimum: 0, description: Rows successfully inserted }
+        failed: { type: integer, minimum: 0, description: Rows skipped due to errors }
+        errors:
+          type: array
+          items: { $ref: '#/components/schemas/ImportRowError' }

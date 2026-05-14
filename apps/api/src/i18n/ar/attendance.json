@@ -1,0 +1,16 @@
+{
+  "list_retrieved": "تم استرجاع سجلات الحضور",
+  "retrieved": "تم استرجاع سجل الحضور",
+  "stats_retrieved": "تم استرجاع إحصائيات الحضور",
+  "today_retrieved": "تم استرجاع حضور اليوم",
+  "duration_retrieved": "تم استرجاع المدة",
+  "monthly_stats_retrieved": "تم استرجاع إحصائيات الشهر",
+  "created": "تم تسجيل الحضور",
+  "updated": "تم تحديث سجل الحضور",
+  "deleted": "تم حذف سجل الحضور",
+  "checked_in": "تم تسجيل الحضور بنجاح",
+  "checked_out": "تم تسجيل الانصراف بنجاح",
+  "not_found": "سجل الحضور غير موجود",
+  "already_checked_in": "تم تسجيل الحضور لهذا اليوم بالفعل",
+  "no_active_session": "لا توجد جلسة حضور مفتوحة"
+}

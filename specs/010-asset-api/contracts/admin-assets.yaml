@@ -1,0 +1,330 @@
+openapi: 3.0.3
+info:
+  title: M10 — Asset API (Admin)
+  version: 1.0.0
+  description: |
+    Admin-facing endpoints for the asset lifecycle. All routes require a valid JWT
+    AND `user.type === 'admin'` (enforced by global JwtAuthGuard + route-level AdminGuard).
+    Response envelope is applied globally by ResponseInterceptor:
+      success → { status: true,  message, data, meta? }
+      error   → { status: false, message, errors? }
+
+servers:
+  - url: /api/v1/admin
+
+tags:
+  - name: Assets
+
+paths:
+  /assets:
+    get:
+      tags: [Assets]
+      summary: List assets (paginated, filterable)
+      parameters:
+        - { name: search,      in: query, schema: { type: string }, description: 'Matches name, serial_number, description (ILIKE %q%)' }
+        - { name: category,    in: query, schema: { type: string }, description: 'Exact match' }
+        - { name: status,      in: query, schema: { $ref: '#/components/schemas/AssetStatus' } }
+        - { name: condition,   in: query, schema: { $ref: '#/components/schemas/AssetCondition' } }
+        - { name: assigned_to, in: query, schema: { type: string, format: uuid } }
+        - { name: sort_by,     in: query, schema: { type: string, enum: [name, category, status, purchase_date, created_at], default: created_at } }
+        - { name: sort_order,  in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+        - { name: page,        in: query, schema: { type: integer, minimum: 1,   default: 1 } }
+        - { name: limit,       in: query, schema: { type: integer, minimum: 1,   maximum: 100, default: 15 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/AdminAssetResource' }
+                      meta: { $ref: '#/components/schemas/PaginationMeta' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+    post:
+      tags: [Assets]
+      summary: Create asset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateAssetRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/AdminAssetResource' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: 'Duplicate serial_number', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /assets/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+
+    get:
+      tags: [Assets]
+      summary: View asset detail (only `is_active = true`)
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/AdminAssetResource' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+    patch:
+      tags: [Assets]
+      summary: Update asset (partial)
+      description: |
+        Setting `status = 'assigned'` is rejected (422). `assigned_to` and `assigned_at` are
+        server-controlled and rejected if present (422). `retired → available` transition
+        is explicitly allowed; `retired → under_repair` or `retired → assigned` is rejected
+        (409) — route via `available` first. Warranty auto-recalculates when `purchase_date`
+        or `warranty_months` changes, unless an explicit `warranty_expires_at` is provided
+        in the same body (explicit value wins).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateAssetRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/AdminAssetResource' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'Invalid status transition or duplicate serial_number', content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+    delete:
+      tags: [Assets]
+      summary: Soft-delete asset (sets is_active = false)
+      description: |
+        Only permitted when `status` is `available` or `retired`. Returns 409 if `assigned`
+        or `under_repair`. Returns 404 if the asset is already soft-deleted.
+      responses:
+        '204': { description: 'Soft-deleted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 'Asset is assigned or under_repair'
+          content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+
+  /assets/{id}/assign:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Assets]
+      summary: Assign asset to an employee
+      description: |
+        Runs inside a Prisma transaction using `SELECT ... FOR UPDATE` on the asset row
+        (concurrency-safe). Returns 409 if the asset is not `available`. Returns 404 if
+        the target employee does not exist.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignAssetRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/AdminAssetResource' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: 'Asset or employee not found'
+          content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+        '409':
+          description: 'Asset is not available (already assigned / under_repair / retired)'
+          content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
+  /assets/{id}/return:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Assets]
+      summary: Return asset from its current assignee
+      description: |
+        Runs inside a Prisma transaction using `SELECT ... FOR UPDATE` on the asset row
+        for symmetry with assign. Returns 409 if the asset is not currently assigned.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties: { data: { $ref: '#/components/schemas/AdminAssetResource' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: 'Asset is not currently assigned'
+          content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+
+components:
+  schemas:
+
+    AssetStatus:    { type: string, enum: [available, assigned, under_repair, retired] }
+    AssetCondition: { type: string, enum: [excellent, good, fair, poor] }
+
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page:       { type: integer }
+        limit:      { type: integer }
+        total:      { type: integer }
+        totalPages: { type: integer }
+
+    AssigneeSummary:
+      type: object
+      required: [id, name, employee_id]
+      properties:
+        id:          { type: string, format: uuid }
+        name:        { type: string }
+        employee_id: { type: string }
+
+    AdminAssetResource:
+      type: object
+      required: [id, asset_id, name, serial_number, category, status, condition, is_active, created_at, updated_at]
+      properties:
+        id:                  { type: string, format: uuid }
+        asset_id:            { type: string, example: 'AST000001' }
+        name:                { type: string }
+        description:         { type: string, nullable: true }
+        serial_number:       { type: string }
+        brand:               { type: string, nullable: true }
+        model:               { type: string, nullable: true }
+        location:            { type: string, nullable: true }
+        category:            { type: string }
+        status:              { $ref: '#/components/schemas/AssetStatus' }
+        condition:           { $ref: '#/components/schemas/AssetCondition' }
+        is_active:           { type: boolean }
+        purchase_date:       { type: string, format: date, nullable: true }
+        purchase_cost:       { type: number, nullable: true }
+        warranty_months:     { type: integer, nullable: true }
+        warranty_expires_at: { type: string, format: date, nullable: true }
+        assigned_to:
+          oneOf:
+            - { $ref: '#/components/schemas/AssigneeSummary' }
+            - { type: 'null' }
+        assigned_at:         { type: string, format: date-time, nullable: true }
+        created_at:          { type: string, format: date-time }
+        updated_at:          { type: string, format: date-time }
+
+    CreateAssetRequest:
+      type: object
+      required: [name, serial_number, category, condition]
+      properties:
+        name:                { type: string, maxLength: 255 }
+        description:         { type: string, maxLength: 2000, nullable: true }
+        serial_number:       { type: string, maxLength: 255 }
+        category:            { type: string, maxLength: 255 }
+        brand:               { type: string, maxLength: 100, nullable: true }
+        model:               { type: string, maxLength: 100, nullable: true }
+        location:            { type: string, maxLength: 255, nullable: true }
+        warranty_months:     { type: integer, minimum: 0, nullable: true }
+        condition:           { $ref: '#/components/schemas/AssetCondition' }
+        purchase_date:       { type: string, format: date, nullable: true, description: 'Must be in the past or today' }
+        purchase_cost:       { type: number, minimum: 0, nullable: true }
+        warranty_expires_at: { type: string, format: date, nullable: true, description: 'Must be after purchase_date if both provided; auto-derived if omitted and warranty_months is set' }
+        status:              { type: string, enum: [available, under_repair, retired], description: 'Cannot be "assigned" directly — use /assign endpoint' }
+
+    UpdateAssetRequest:
+      description: |
+        Partial update. All fields optional. `serial_number` uniqueness is re-checked
+        excluding the current asset. `status: "assigned"` is rejected (422) — use /assign.
+        `assigned_to` / `assigned_at` are server-controlled and rejected if present (422).
+      type: object
+      properties:
+        name:                { type: string, maxLength: 255 }
+        description:         { type: string, maxLength: 2000, nullable: true }
+        serial_number:       { type: string, maxLength: 255 }
+        category:            { type: string, maxLength: 255 }
+        brand:               { type: string, maxLength: 100, nullable: true }
+        model:               { type: string, maxLength: 100, nullable: true }
+        location:            { type: string, maxLength: 255, nullable: true }
+        warranty_months:     { type: integer, minimum: 0, nullable: true }
+        condition:           { $ref: '#/components/schemas/AssetCondition' }
+        purchase_date:       { type: string, format: date, nullable: true }
+        purchase_cost:       { type: number, minimum: 0, nullable: true }
+        warranty_expires_at: { type: string, format: date, nullable: true }
+        status:              { type: string, enum: [available, under_repair, retired] }
+
+    AssignAssetRequest:
+      type: object
+      required: [employee_id]
+      properties:
+        employee_id: { type: string, format: uuid }
+
+    SuccessEnvelope:
+      type: object
+      required: [status, message]
+      properties:
+        status:  { type: boolean, enum: [true] }
+        message: { type: string }
+        data:    {}
+        meta:    { $ref: '#/components/schemas/PaginationMeta' }
+
+    ErrorEnvelope:
+      type: object
+      required: [status, message]
+      properties:
+        status:  { type: boolean, enum: [false] }
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid JWT
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    Forbidden:
+      description: JWT valid but not an admin
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    NotFound:
+      description: Asset not found OR asset is soft-deleted (`is_active = false`)
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }
+    ValidationFailed:
+      description: Zod validation error (per-field messages in `errors`)
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } }

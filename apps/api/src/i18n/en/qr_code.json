@@ -1,0 +1,9 @@
+{
+  "generated": "QR code generated",
+  "list_retrieved": "QR codes retrieved",
+  "retrieved": "QR code retrieved",
+  "deactivated": "QR code deactivated",
+  "not_found": "QR code not found",
+  "expired_or_inactive": "QR code expired or deactivated",
+  "unable_to_generate": "Failed to generate a unique QR code"
+}

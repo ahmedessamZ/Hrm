@@ -1,0 +1,54 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+package-lock.json
+yarn.lock
+
+# Build outputs
+dist/
+.next/
+.turbo/
+out/
+
+# Prisma
+prisma/generated/
+
+# nestjs-i18n auto-generated types — must live INSIDE apps/api/src/i18n/, never at the
+# repo-root level. The library defaults to writing relative to its CWD, so without this
+# guard a stray `apps/src/i18n/i18n.generated.ts` reappears whenever someone runs the
+# API from the wrong cwd. The real generated file lives at
+# apps/api/src/i18n/i18n.generated.ts (committed there per nestjs-i18n convention).
+/apps/src/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Testing
+coverage/
+.nyc_output/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Uploads (local storage)
+uploads/
+
+# Misc
+*.tsbuildinfo
+.eslintcache
+/.claude/

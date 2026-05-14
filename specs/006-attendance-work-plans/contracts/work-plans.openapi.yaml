@@ -1,0 +1,346 @@
+openapi: 3.1.0
+info:
+  title: HRM M06 — Work Plans API
+  version: 0.1.0
+  description: |
+    Admin-only CRUD for `work_plans` plus an assignment endpoint that writes
+    `employee_work_plans` rows. Gated by `AdminGuard + PermissionsGuard` (JwtAuthGuard runs globally) +
+    PermissionsGuard. All timestamps in responses are ISO strings; `start_time`
+    and `end_time` on the resource use the `HH:mm` format.
+
+servers:
+  - url: /api/v1
+
+tags:
+  - name: Admin — Work Plans
+
+paths:
+  /admin/work-plans:
+    get:
+      tags: [Admin — Work Plans]
+      summary: List all work plans (paginated)
+      operationId: adminListWorkPlans
+      security: [{ cookieAuth: [] }]
+      x-required-permission: work-plans.view
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+          description: Case-insensitive match on `name`
+        - name: is_active
+          in: query
+          schema:
+            oneOf:
+              - { type: boolean }
+              - { type: string, enum: [all] }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: sort_by
+          in: query
+          schema: { type: string, enum: [name, created_at], default: created_at }
+        - name: sort_order
+          in: query
+          schema: { type: string, enum: [asc, desc], default: desc }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiPaginatedResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/WorkPlanResource' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Admin — Work Plans]
+      summary: Create a work plan
+      operationId: adminCreateWorkPlan
+      security: [{ cookieAuth: [] }]
+      x-required-permission: work-plans.create
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateWorkPlanBody' }
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/WorkPlanResource' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/work-plans/{id}:
+    parameters:
+      - $ref: '#/components/parameters/WorkPlanIdPath'
+    get:
+      tags: [Admin — Work Plans]
+      summary: Get a work plan
+      operationId: adminGetWorkPlan
+      security: [{ cookieAuth: [] }]
+      x-required-permission: work-plans.view
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/WorkPlanResource' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      tags: [Admin — Work Plans]
+      summary: Update a work plan
+      operationId: adminUpdateWorkPlan
+      security: [{ cookieAuth: [] }]
+      x-required-permission: work-plans.update
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateWorkPlanBody' }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/WorkPlanResource' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [Admin — Work Plans]
+      summary: Hard-delete a work plan
+      operationId: adminDeleteWorkPlan
+      security: [{ cookieAuth: [] }]
+      x-required-permission: work-plans.delete
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string, format: uuid }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Work plan has current employee assignments (see `errors.employee_assignments_count`)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiValidationErrorResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /admin/work-plans/{id}/assign:
+    parameters:
+      - $ref: '#/components/parameters/WorkPlanIdPath'
+    post:
+      tags: [Admin — Work Plans]
+      summary: Assign employees to a work plan; ends overlapping existing assignments
+      operationId: adminAssignWorkPlan
+      security: [{ cookieAuth: [] }]
+      x-required-permission: work-plans.assign
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignWorkPlanBody' }
+      responses:
+        '200':
+          description: Returns the count of newly-assigned employees and how many prior assignments were ended
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiResponse'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          assigned_count: { type: integer }
+                          ended_count: { type: integer }
+        '400':
+          description: `effective_from` precedes an existing assignment's `effective_from` for the same employee
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+        '404':
+          description: Work plan not found or one or more employee ids invalid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: hrm_access_token
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, default: 1, minimum: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      schema: { type: integer, default: 15, minimum: 1, maximum: 100 }
+    WorkPlanIdPath:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    Unauthorized:
+      description: No or invalid JWT
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+    Forbidden:
+      description: Authenticated but lacks admin permission
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+    NotFound:
+      description: Not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiErrorResponse' }
+    ValidationFailed:
+      description: Zod validation failure
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiValidationErrorResponse' }
+
+  schemas:
+    ApiResponse:
+      type: object
+      required: [status, message, data]
+      properties:
+        status: { type: boolean, enum: [true] }
+        message: { type: string }
+
+    ApiPaginatedResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiResponse'
+        - type: object
+          required: [meta]
+          properties:
+            meta: { $ref: '#/components/schemas/PaginationMeta' }
+
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+
+    ApiErrorResponse:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, enum: [false] }
+        message: { type: string }
+
+    ApiValidationErrorResponse:
+      allOf:
+        - $ref: '#/components/schemas/ApiErrorResponse'
+        - type: object
+          properties:
+            errors:
+              type: object
+              additionalProperties:
+                type: array
+                items: { type: string }
+
+    WorkPlanResource:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        start_time: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+        end_time:   { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+        working_days:
+          type: array
+          items: { type: string, enum: [sunday, monday, tuesday, wednesday, thursday, friday, saturday] }
+        grace_period_minutes: { type: integer, minimum: 0, maximum: 60 }
+        permission_minutes:   { type: integer, minimum: 0, maximum: 120 }
+        is_default: { type: boolean }
+        is_active:  { type: boolean }
+        employees_count: { type: integer, description: count of CURRENT active employee_work_plans rows }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreateWorkPlanBody:
+      type: object
+      required: [name, start_time, end_time, working_days]
+      properties:
+        name: { type: string, maxLength: 255 }
+        start_time: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+        end_time:   { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$', description: "may be before start_time (overnight)" }
+        working_days:
+          type: array
+          minItems: 1
+          items: { type: string, enum: [sunday, monday, tuesday, wednesday, thursday, friday, saturday] }
+        grace_period_minutes: { type: integer, minimum: 0, maximum: 60, default: 0 }
+        permission_minutes:   { type: integer, minimum: 0, maximum: 120, default: 0 }
+        is_default: { type: boolean, default: false }
+        is_active:  { type: boolean, default: true }
+
+    UpdateWorkPlanBody:
+      description: All fields optional (partial of CreateWorkPlanBody)
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        start_time: { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+        end_time:   { type: string, pattern: '^([01]\d|2[0-3]):[0-5]\d$' }
+        working_days:
+          type: array
+          items: { type: string, enum: [sunday, monday, tuesday, wednesday, thursday, friday, saturday] }
+        grace_period_minutes: { type: integer, minimum: 0, maximum: 60 }
+        permission_minutes:   { type: integer, minimum: 0, maximum: 120 }
+        is_default: { type: boolean }
+        is_active:  { type: boolean }
+
+    AssignWorkPlanBody:
+      type: object
+      required: [employee_ids, effective_from]
+      properties:
+        employee_ids:
+          type: array
+          minItems: 1
+          items: { type: string, format: uuid }
+        effective_from: { type: string, format: date }
+        effective_to:   { type: string, format: date, nullable: true }

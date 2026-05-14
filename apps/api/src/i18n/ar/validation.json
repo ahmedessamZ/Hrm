@@ -1,0 +1,23 @@
+{
+  "failed": "فشل التحقق من صحة البيانات",
+  "required": "{{field}} مطلوب",
+  "invalid": "{{field}} غير صالح",
+  "invalid_type": "{{field}} يجب أن يكون من النوع {{expected}}",
+  "invalid_email": "عنوان بريد إلكتروني غير صالح",
+  "invalid_uuid": "معرّف غير صالح",
+  "invalid_date": "تاريخ غير صالح",
+  "too_short": "{{field}} يجب أن يكون {{min}} أحرف على الأقل",
+  "too_long": "{{field}} يجب ألا يتجاوز {{max}} حرفًا",
+  "min_value": "{{field}} يجب أن يكون {{min}} على الأقل",
+  "max_value": "{{field}} يجب ألا يتجاوز {{max}}",
+  "invalid_enum": "{{field}} يجب أن يكون أحد: {{options}}",
+  "passwords_dont_match": "كلمتا المرور غير متطابقتين",
+  "end_before_start": "{{end_field}} يجب أن يكون في أو بعد {{start_field}}",
+  "end_time_before_start": "{{end_field}} يجب أن يكون بعد {{start_field}}",
+  "holiday_end_before_start": "يجب أن يكون تاريخ النهاية في تاريخ البداية أو بعده",
+  "holiday_recurring_cross_year": "لا يمكن أن تمتد العطلات المتكررة عبر السنوات — يجب أن يكون تاريخ النهاية في نفس سنة تاريخ البداية",
+  "file_required": "الملف مطلوب",
+  "file_too_large": "الملف كبير جدًا (الحد الأقصى {{max_mb}} ميجابايت)",
+  "file_invalid_type": "نوع الملف غير مسموح به (المسموح: {{allowed}})",
+  "deleted_only_include_deleted_mutex": "لا يمكن أن يكون كل من deleted_only و include_deleted صحيحًا في نفس الوقت"
+}

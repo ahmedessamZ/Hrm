@@ -1,0 +1,18 @@
+{
+  "list_retrieved": "تم استرجاع الأصول",
+  "retrieved": "تم استرجاع الأصل",
+  "created": "تم إنشاء الأصل",
+  "updated": "تم تحديث الأصل",
+  "deleted": "تم حذف الأصل",
+  "assigned": "تم إسناد الأصل",
+  "returned": "تمت إعادة الأصل",
+  "employee_list_retrieved": "تم استرجاع الأصول المسندة",
+  "not_found": "الأصل غير موجود",
+  "duplicate_serial": "رقم تسلسلي مكرر",
+  "serial_exists": "الرقم التسلسلي مستخدم بالفعل",
+  "cannot_set_assigned": "لا يمكن تعيين الحالة \"مُسند\" مباشرة؛ استخدم نقطة الإسناد",
+  "cannot_assign_status": "لا يمكن إسناد أصل في حالة={{status}}",
+  "not_currently_assigned": "الأصل غير مُسند حاليًا",
+  "cannot_delete_assigned": "لا يمكن حذف أصل مُسند؛ يرجى إعادته أولًا",
+  "invalid_transition": "لا يمكن نقل حالة الأصل من {{from}} إلى {{to}}"
+}

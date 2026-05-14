@@ -1,0 +1,226 @@
+openapi: 3.0.3
+info:
+  title: M11 — Admin Folder Endpoints
+  version: "1.0.0"
+  description: |
+    Folder hierarchy CRUD for HR admins. All endpoints require the
+    `JwtAuthGuard` + `AdminGuard` guard stack and return the standard
+    `{ status, message, data, meta? }` envelope via the global
+    `ResponseInterceptor`.
+
+servers:
+  - url: /api/v1
+
+components:
+  securitySchemes:
+    CookieAuth:
+      type: apiKey
+      in: cookie
+      name: hrm_access_token
+    BearerAuth:
+      type: http
+      scheme: bearer
+
+  schemas:
+    FolderCreatorSummary:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+
+    FolderChildSummary:
+      type: object
+      required: [id, name, parent_id, children_count, documents_count]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        parent_id: { type: string, format: uuid, nullable: true }
+        children_count: { type: integer, minimum: 0 }
+        documents_count: { type: integer, minimum: 0 }
+
+    FolderResource:
+      type: object
+      required: [id, name, color, is_private, parent_id, created_by, children_count, documents_count, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 255 }
+        description: { type: string, nullable: true, maxLength: 2000 }
+        color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        is_private: { type: boolean }
+        parent_id: { type: string, format: uuid, nullable: true }
+        created_by:
+          $ref: '#/components/schemas/FolderCreatorSummary'
+        children_count: { type: integer, minimum: 0 }
+        documents_count: { type: integer, minimum: 0 }
+        children:
+          type: array
+          description: Present only in GET /folders/:id (detail). One level deep only.
+          items: { $ref: '#/components/schemas/FolderChildSummary' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    CreateFolderRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 255 }
+        description: { type: string, maxLength: 2000 }
+        color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        is_private: { type: boolean }
+        parent_id: { type: string, format: uuid, nullable: true }
+
+    UpdateFolderRequest:
+      type: object
+      properties:
+        name: { type: string, maxLength: 255 }
+        description: { type: string, nullable: true, maxLength: 2000 }
+        color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        is_private: { type: boolean }
+        parent_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: |
+            Move folder to a new parent. Set null to move to root. Cannot be
+            the folder's own id (422). Cannot be a descendant of the folder (422).
+            Must not collide with a sibling's case-insensitive name at the
+            target parent (409).
+
+    SuccessEnvelope:
+      type: object
+      required: [status, message, data]
+      properties:
+        status: { type: boolean, enum: [true] }
+        message: { type: string }
+        data: {}
+
+    ErrorEnvelope:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: boolean, enum: [false] }
+        message: { type: string }
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+security:
+  - CookieAuth: []
+  - BearerAuth: []
+
+paths:
+  /admin/folders:
+    get:
+      summary: List folders
+      parameters:
+        - in: query
+          name: parent_id
+          required: false
+          schema: { type: string, format: uuid }
+          description: If omitted, returns root folders (parent_id IS NULL).
+      responses:
+        '200':
+          description: List of folders (flat at the given level).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/FolderResource' }
+        '401': { description: Unauthenticated, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '403': { description: Not an admin, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+
+    post:
+      summary: Create folder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateFolderRequest' }
+      responses:
+        '201':
+          description: Folder created.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/FolderResource' }
+        '401': { description: Unauthenticated, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '403': { description: Not an admin, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '404': { description: parent_id does not exist, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '409': { description: Case-insensitive name collision at same parent, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+        '422': { description: Validation error, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorEnvelope' } } } }
+
+  /admin/folders/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string, format: uuid }
+
+    get:
+      summary: Get folder detail (with one level of children and counts)
+      responses:
+        '200':
+          description: Folder detail.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/FolderResource' }
+        '401': { description: Unauthenticated }
+        '403': { description: Not an admin }
+        '404': { description: Not found }
+
+    patch:
+      summary: Update folder (rename, recolor, move, set privacy)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateFolderRequest' }
+      responses:
+        '200':
+          description: Folder updated.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/FolderResource' }
+        '401': { description: Unauthenticated }
+        '403': { description: Not an admin }
+        '404': { description: Folder (or parent_id target) not found }
+        '409': { description: Name collision at target parent }
+        '422':
+          description: |
+            Validation error — includes self-reference (parent_id === id) and
+            circular reference (parent_id is a descendant of id) under the
+            `parent_id` field key.
+
+    delete:
+      summary: Delete folder (must be empty)
+      description: |
+        Rejects with 409 if the folder contains any child folders or any
+        documents (including soft-deleted ones, per spec §Business Rule 2).
+      responses:
+        '204': { description: Deleted }
+        '401': { description: Unauthenticated }
+        '403': { description: Not an admin }
+        '404': { description: Not found }
+        '409': { description: Folder is not empty }

@@ -1,0 +1,9 @@
+{
+  "connection_successful": "تم الاتصال بنجاح",
+  "tasks_retrieved": "تم استرجاع المهام",
+  "task_retrieved": "تم استرجاع المهمة",
+  "status_updated": "تم تحديث الحالة",
+  "not_assigned": "يمكنك تحديث المهام المسندة إليك فقط",
+  "transition_not_allowed": "لا يُسمح بهذا التغيير من الحالة الحالية",
+  "not_found": "مشكلة Jira غير موجودة أو لا يمكن الوصول إليها"
+}
