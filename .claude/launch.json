@@ -1,0 +1,36 @@
+{
+  "version": "1.0",
+  "servers": [
+    {
+      "name": "NestJS API",
+      "cwd": "apps/api",
+      "command": "pnpm dev",
+      "port": 3001,
+      "url": "http://localhost:3001",
+      "status": "not_yet_created",
+      "notes": "NestJS backend API. Implement in M01 (Project Setup)."
+    },
+    {
+      "name": "Next.js Web App",
+      "cwd": "apps/web",
+      "command": "pnpm dev",
+      "port": 3000,
+      "url": "http://localhost:3000",
+      "status": "not_yet_created",
+      "notes": "HR Dashboard + Employee Portal. Implement in M18 (Next.js Setup)."
+    }
+  ],
+  "infrastructure": {
+    "database": {
+      "type": "postgresql",
+      "host": "127.0.0.1",
+      "port": 5432,
+      "database": "hrm_platform"
+    },
+    "redis": {
+      "host": "127.0.0.1",
+      "port": 6379,
+      "notes": "Used for caching and job queues (BullMQ)."
+    }
+  }
+}

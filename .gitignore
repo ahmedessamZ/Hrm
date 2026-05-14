@@ -51,4 +51,3 @@ uploads/
 # Misc
 *.tsbuildinfo
 .eslintcache
-/.claude/
